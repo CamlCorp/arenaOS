@@ -572,6 +572,7 @@
   html.glass .navback { border-radius: 99px; font-size: 13px; font-weight: 600; }
   html.glass .resize { opacity: .5; }
 </style>
+<script src="../theme.js"></script>
 </head>
 <body>
   <header>
@@ -1075,7 +1076,7 @@ window.addEventListener('drop', async (e) => {
   const it = textItem(uri || dt.getData('text/plain'));
   if (!it) return;
   if (it.kind === 'image') return addMedia([{ ...it, badge: badgeFor(it.url.split('?')[0]) }]);
-  if (state.view === 'media') return addText(text);
+  if (state.view === 'media') return addText(uri || dt.getData('text/plain'));
   addItems([it]); setView('link');
 });
 
@@ -1090,7 +1091,7 @@ window.addEventListener('paste', async (e) => {
   const it = textItem(text);
   if (!it) return;
   if (it.kind === 'image') return addMedia([{ ...it, badge: badgeFor(it.url.split('?')[0]) }]);
-  if (state.view === 'media') return addText(uri || dt.getData('text/plain'));
+  if (state.view === 'media') return addText(text);
   addItems([it]); setView('link');
 });
 

@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en" data-no-theme-toggle>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mac.are.na · Drop it in Are.na</title>
+<meta name="description" content="Drag, screenshot or record anything on your Mac, and connect it to an Are.na channel.">
+<link rel="icon" href="../favicon.svg?v=silver2" type="image/svg+xml">
+<link rel="icon" href="../favicon.png?v=silver2" sizes="32x32">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png?v=silver2">
+<!--
+  Home, as the drop box (from the Paper file "Macarena"): the app's own panel in the middle, showing only its drop
+  area. Around it, somewhere new on every load: two files from the desktop, and a screenshot and a screen recording
+  being taken, each with a thin, straight dashed line towards the box. The pictures are every wallpaper macOS has (wallpapers.js),
+  new ones each visit and each time a thing comes back out of the box; none repeats until all have been shown. Drag one in (or drop your own) and the rest of the panel appears.
+  The panel is the real one (../app/index.html), so everything in it behaves as in the
+  app; this page only swaps what macOS does for it: capture region / window / record work on this page itself.
+  Bottom right, the Mac's Finder face is in the download button: it blinks, faster and harder, until its eyes open as
+  Are.na's stars, then goes back. Pointing at the button (or focusing it) opens them at once, and they stay open.
+  Nothing else moves by itself but the two captures: a thing follows the pointer exactly, and glides home if let go outside.
+-->
+<style>
+  :root { color-scheme: light; --camel: brightness(0) invert(.4196); --bg: #fff; --fg: #000; --meta: #6b6b6b; --edge: #00000024; --line: #d6d6d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --camel: brightness(0) invert(.651); --bg: #000; --fg: #fff; --meta: #a6a6a6; --edge: #ffffff2b; --line: #4d4d4d; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg); }
+  body { font: 14px/1.4 Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; text-align: left; }
+  #stage { position: relative; height: 100%; height: 100dvh; min-height: 680px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+
+  #icon { position: absolute; left: 50%; top: 0; width: 130px; height: 130px; margin: -65px 0 0 -65px; pointer-events: none; }
+  #panel { position: absolute; left: 0; right: 0; top: 0; width: min(350px, 100% - 16px); height: 694px; margin: 0 auto; border: 0; border-radius: 10px; z-index: 2;
+           background: var(--bg); visibility: hidden; box-shadow: 0 0 0 1px transparent; }
+  .ready #panel { visibility: visible; }
+  .moves #panel { transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .15s; }
+  /* the open panel's outline, apart from it so it can grow smoothly while the panel is laid out at its new height */
+  #edge { position: absolute; left: 0; right: 0; top: 0; width: min(350px, 100% - 16px); height: 694px; margin: 0 auto; border-radius: 10px; z-index: 2; pointer-events: none; }
+  .moves #edge { transition: transform .5s cubic-bezier(.2,.8,.2,1), box-shadow .35s, opacity .15s; }
+  .moves #icon { transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .open #edge { box-shadow: 0 0 0 1px var(--edge); }
+  .capturing :is(#panel, #edge) { opacity: 0; pointer-events: none; }
+
+  #threads { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; }
+  .open #threads { z-index: 1; }
+  .bare footer { z-index: 3; }   /* the panel's unseen lower half is under it */
+  /* the drop box's own line: 1px, dashed, --border in app/index.html */
+  #threads path { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 2; }
+  #threads g { transition: opacity .2s; }
+
+  /* ---------- the four things: two files, two captures ---------- */
+  .obj { position: absolute; left: 0; top: 0; z-index: 4; display: block; cursor: grab; touch-action: none; will-change: transform;
+         transition: opacity .18s; visibility: hidden; }
+  .ready .obj { visibility: visible; }
+  .obj:focus-visible { outline: 2px solid #6f7bff; outline-offset: 6px; border-radius: 3px; }
+  .obj.held { cursor: grabbing; z-index: 6; }
+  .obj.in { opacity: 0; pointer-events: none; }
+  .ready .obj.in { visibility: hidden; transition: opacity .18s, visibility 0s .18s; }
+  .obj.in:is(.file, #o-rec) :is(.pic, .scr) { visibility: hidden; }   /* its picture is the one flying (#fly) */
+  .fly { position: absolute; left: 0; top: 0; z-index: 7; object-fit: cover; pointer-events: none; will-change: transform, width, height; }
+  .incoming .obj:not(.in) { opacity: .3; }
+  .obj img, .obj svg, .obj > span { display: block; pointer-events: none; }
+  .file { width: calc(144px * var(--k, 1)); font: 12px/1.3 -apple-system, BlinkMacSystemFont, Arial, sans-serif; text-align: center; }
+  .file .pic { position: relative; width: calc(138px * var(--k, 1)); height: calc(92px * var(--k, 1)); margin: 0 auto 7px; border-radius: 3px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--edge); }
+  .file .pic img { width: 100%; height: 100%; object-fit: cover; }
+  .file .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .pic svg { position: absolute; left: calc(50% - 13px); top: calc(50% - 13px); width: 26px; height: 26px; color: #fff; }
+
+  /* the two captures, as the app takes them: --cw is the picture's width */
+  .act { --cw: calc(min(212px, 20vw) * var(--big, 1)); width: var(--cw); }
+  .act .scr { position: relative; height: calc(var(--cw) * .72); border-radius: 4px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--edge); }
+  .act .scr > img { width: 100%; height: 100%; object-fit: cover; }
+  /* a screenshot: the crosshair draws a region round the window, holds, and starts again */
+  .act .sel { position: absolute; left: 15%; top: 10%; width: 52%; height: 64%; box-shadow: 0 0 0 1px #ffffffd9, 0 0 0 400px #00000080; animation: draw 6s infinite; }
+  .act .sel img { position: absolute; right: -16px; bottom: -16px; width: 32px; height: 32px; }
+  @keyframes draw {
+    0%, 8% { width: 0; height: 0; opacity: 0; }
+    12% { width: 0; height: 0; opacity: 1; animation-timing-function: cubic-bezier(.45, 0, .3, 1); }
+    42%, 88% { width: 52%; height: 64%; opacity: 1; }
+    96%, 100% { width: 52%; height: 64%; opacity: 0; }
+  }
+  /* a recording: the area playing, and the app's Stop bar under it (../app/recbar.html) */
+  .act .rbar { display: flex; justify-content: center; gap: 6px; margin-top: 8px; font: 13px/28px Arial, sans-serif; }
+  .act .rbar > span { height: 28px; border-radius: 4px; }
+  .act .time { display: flex; align-items: center; gap: 8px; padding: 0 11px; background: #000; color: #a6a6a6; font-variant-numeric: tabular-nums; }
+  .act .dot { width: 7px; height: 7px; background: #e0645d; }
+  .act .stop { padding: 0 13px; background: #e6e6e6; color: #000; font-weight: bold; }
+  @media (prefers-color-scheme: dark) { .act .time { box-shadow: 0 0 0 1px var(--edge); } }
+  @media (prefers-reduced-motion: reduce) { .act .sel { animation: none; } }
+
+  /* ---------- the foot ---------- */
+  footer { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  h1 { font-size: 15px; line-height: 1.4; }
+  footer p { color: var(--meta); max-width: min(250px, 50vw - 211px); }
+  footer p a { color: inherit; text-decoration: underline; text-underline-offset: 2px; } footer p a:hover { color: var(--fg); }
+  .camel { position: absolute; left: 24px; top: 24px; z-index: 1; width: 32px; height: 32px; }   /* who made it, in --meta's grey (--camel turns its black into that) */
+  .camel img { display: block; width: 100%; height: 100%; image-rendering: pixelated; filter: var(--camel); }
+  footer .r { display: flex; align-items: center; gap: 20px; }
+  /* the download: the app icon's folder, in its own silver. Pointed at, it leans open and turns to the pointer, and a sheet comes up with what
+     to do next; clicked (.got), the sheet drops in and it shuts, until it's pointed at again. The springs are below (the folder); the versions it was picked
+     from are in ../../design/folder/ */
+  .get { --h: 50px; --pad: 26px; position: relative; display: block; width: 248px; height: calc(var(--h) + var(--pad)); color: #0a0a0a; font-size: 15px; line-height: 22px; text-decoration: none; white-space: nowrap;
+         perspective: 600px; perspective-origin: 50% -70px; pointer-events: none; }
+  .get::before { content: ''; position: absolute; inset: calc(var(--pad) - 6px) 0 0; pointer-events: auto; }   /* what can be pointed at: the shut folder, however far it has opened */
+  .get .turn { position: relative; display: block; height: 100%; transform-style: preserve-3d; }
+  .get .turn > *, .get .back > * { position: absolute; display: block; }
+  .get .back { inset: 0; }
+  .get .tab { left: 0; bottom: calc(var(--h) + 5px); width: 95px; height: 9px; color: #a9a9a9; fill: currentColor; }
+  .get .in { left: 0; right: 0; bottom: 0; height: calc(var(--h) + 6px); border-radius: 0 4px 4px; background: #a9a9a9 linear-gradient(#a9a9a9, #6e6e6e); }
+  .get .well { inset: 0; clip-path: inset(-170px -90px 1px); }   /* the sheet goes down into the folder, never out of its foot */
+  .get .next { left: 12px; right: 12px; top: 0; height: 150px; padding: 5px 10px; border-radius: 3px; background: #f2f2f2; box-shadow: 0 0 0 1px #0000001f, 0 1px 6px #0003; font-size: 12px; line-height: 19px; }
+  .get .well > * { position: absolute; display: block; }
+  .get .next > span { display: flex; } .get .next > .hd { justify-content: space-between; line-height: 16px; padding-bottom: 6px; }
+  .get .hd span + span, .get .next i { color: #6b6b6b; font-style: normal; } .get .next i { width: 16px; }
+  .get .next .keys { width: 11px; height: 9px; margin: 0 1px 0 5px; align-self: center; filter: none; }
+  .get .dark { left: 0; right: 0; bottom: 0; height: calc(var(--h) + 6px); background: linear-gradient(#0000, #0008 75%); opacity: 0; }
+  .get .front { left: 0; right: 0; top: var(--pad); height: var(--h); transform-origin: 50% 100%; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 5px; border-radius: 4px; background: #c5c5c5 linear-gradient(#d6d6d6, #b3b3b3);
+                box-shadow: inset 0 1px #f7f7f7, 0 -1px 3px #0003; font-weight: bold; text-shadow: 0 1px #fff9; }
+  .get .front::before { content: ''; position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(#fff, #fff0 80%); box-shadow: inset 0 2px #fff; opacity: var(--lit, 0); }   /* the light it catches, leaning back */
+  .get .front > * { position: relative; }
+  .get .say { flex: 1; }
+  .get .keys { width: 15px; height: 12.4px; margin: 0 3px 0 6px; fill: currentColor; filter: drop-shadow(0 1px #fff9); }
+  .get .dn { width: 16px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px #fff9); transition: opacity .2s; }
+  .get:focus-visible { outline: 0 !important; } .get:focus-visible .front { outline: 2px solid #6f7bff; outline-offset: 2px; }
+  /* the face: ../together/dock/ take 2, its sizes as fractions of the icon. It squeezes from its foot */
+  .face { position: relative; display: block; flex: none; width: 40px; height: 40px; transform-origin: 50% 100%; }
+  .face > * { position: absolute; display: block; }
+  .face img { inset: 0; width: 100%; height: 100%; }
+  .face i { width: 3.74%; height: 9.94%; margin: -4.97% 0 0 -1.87%; border-radius: 99px; background: #141414; }
+  .face svg { width: 18.1%; height: 20.9%; margin: -10.45% 0 0 -9.05%; color: #141414; fill: currentColor; display: none; }
+  /* smaller, and without the arrow, where the full one would reach the open panel, and on a phone */
+  @media (max-width: 1080px) { .get { --h: 44px; width: auto; min-width: 178px; font-size: 15px; } .get .tab { width: 74px; } .get .turn { padding-top: var(--pad); } .get .front { position: relative; top: 0; gap: 10px; padding: 0 14px 0 7px; } .get .dn { display: none; } .face { width: 30px; height: 30px; } }
+  @media (max-width: 827px) { .get { --pad: 12px; } }
+  .face .e1 { left: 27.7%; top: 35.57%; } .face .e2 { left: 68.43%; top: 35.64%; }
+  #stage footer:has(.get:is(:hover, :focus-visible)) { z-index: 10; }   /* the sheet comes up over the files and the panel */
+  footer :focus-visible { outline: 2px solid #6f7bff; outline-offset: 2px; }
+
+  /* ---------- capturing this page, as macOS does the screen ---------- */
+  #cap { position: fixed; inset: 0; z-index: 20; cursor: url(../ui/cursor-crosshair.png) 16 16, crosshair; touch-action: none; }
+  #cap.window { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='26'%3E%3Cpath d='M11 3h10l2 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5z' stroke='%23fff' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='14.5' r='5' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E") 16 13, pointer; }
+  #cap i { position: absolute; display: none; }
+  #cap.region i { background: #8080804d; box-shadow: 0 0 0 1px #ffffffb3, 0 0 0 2px #0000004d; }
+  #cap.window i { background: #4a86ff66; }
+  .over { position: fixed; border: 0; background: transparent; z-index: 20; }
+  #area { position: fixed; z-index: 19; border-radius: 4px; border: 1px solid #ffffffe6; box-shadow: 0 0 0 9999px #0000004d, 0 0 0 1px #0006; pointer-events: none; }
+
+  @media (max-width: 827px) {
+    #stage { min-height: 560px; } #stage.open { min-height: 640px; }   /* place() fits everything to what there is */
+    #threads { display: none; }
+    .act { --cw: calc(156px * var(--k, 1)); }
+    .tight.open #icon { opacity: 0; }
+    .open .obj:not(.held) { opacity: 0; pointer-events: none; }
+    footer { left: 16px; right: 16px; bottom: 16px; gap: 16px; }
+    footer p { font-size: 12px; max-width: 190px; }
+    .camel { left: 16px; top: 16px; width: 28px; height: 28px; } .tight.open .camel { visibility: hidden; }   /* the panel needs the top */
+  }
+  @media (max-width: 359px) { #stage.open { min-height: 604px; } footer { align-items: center; } footer p { display: none; } }
+</style>
+<script src="../theme.js?v=2"></script>
+<script>siteTheme.set('system');   // no switch here: this page follows the Mac, and any saved Light / Dark choice is cleared</script>
+</head>
+<body>
+<main id="stage">
+  <a class="camel" href="https://c-a-m-e-l.org/" target="_blank" rel="noopener" aria-label="Made by CAMEL"><img src="../camel.webp" alt="" draggable="false"></a>
+  <img id="icon" src="../icon-grey.png?v=silver2" alt="" draggable="false">
+
+  <button class="obj file" id="o-image" ><span class="pic"><img alt="" draggable="false"></span><span class="nm"></span></button>
+  <button class="obj file" id="o-file" ><span class="pic"><img alt="" draggable="false"><svg viewBox="0 0 22 22" fill="currentColor"><path d="M6 3.5v15l13-7.5z"/></svg></span><span class="nm"></span></button>
+  <button class="obj act" id="o-shot" aria-label="Add a screenshot to the drop box"><span class="scr"><img alt="" draggable="false"><span class="sel"><img src="../scene/cursor-screenshot.png" alt="" draggable="false"></span></span></button>
+  <button class="obj act" id="o-rec" aria-label="Add a screen recording to the drop box"><span class="scr"><img alt="" draggable="false"></span><span class="rbar"><span class="time"><span class="dot"></span><span id="clock">0:00</span></span><span class="stop">Stop</span></span></button>
+
+  <svg id="threads" aria-hidden="true"></svg>
+  <iframe id="panel" src="../app/index.html" title="The mac.are.na panel, with sample channels"></iframe>
+  <div id="edge"></div>
+
+  <footer>
+    <div><h1>mac.are.na</h1><p><span id="say">Drag, screenshot or record anything on your Mac into Are.na.</span> Unofficially built with <a href="https://www.are.na" target="_blank" rel="noopener">Are.na</a>.</p></div>
+    <div class="r"><a class="get" href="https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-arm64.dmg" draggable="false">
+      <span class="turn"><span class="back"><svg class="tab" viewBox="0 0 95 9" preserveAspectRatio="none" aria-hidden="true"><path d="M0 9V5Q0 0 5 0H82Q87 0 90 3L95 8V9Z"/></svg><span class="in"></span></span>
+      <span class="well" aria-hidden="true"><span class="next"><span class="hd"><span>mac.are.na</span><span>v1.0.1</span></span><span><i>1</i>Open the download</span><span><i>2</i>Drag to Applications</span><span><i>3</i>Start with<svg class="keys" viewBox="0 0 142 117"><path d="M71 0L142 71H107V117H36V71H0Z"/></svg>⌘A</span></span><span class="dark"></span></span>
+      <span class="front"><span class="face" id="face" aria-hidden="true"><img src="media/finder-blank.webp" alt="" draggable="false"><i class="e1"></i><i class="e2"></i><svg class="e1" viewBox="0 0 77 89"><path d="M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z"/></svg><svg class="e2" viewBox="0 0 77 89"><path d="M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z"/></svg></span><span class="say">Download for Mac</span><svg class="dn" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 1.5v16M2.5 12 8 17.5 13.5 12"/></svg></span></span>
+    </a></div>
+  </footer>
+</main>
+<script src="wallpapers.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id), stage = $('stage'), panel = $('panel'), icon = $('icon');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // ---------- the pictures ----------
+  // two shuffled decks, art and places, remembered between visits: a wallpaper comes round again only when its whole deck has been shown.
+  // Nearly everything is art; one of the video, the screenshot and the recording, a different one each visit, is a place
+  const PLACE = ['file', 'shot', 'rec'][Math.floor(Math.random() * 3)], mix = (id) => (id === PLACE ? 'place' : 'art');
+  const family = (f) => f.split('-')[0], lately = [];    // Motion Blue, Motion Green: not two of a set together while the deck has others
+  function deal(kind) {
+    const all = kind === 'art' ? ART : PLACES, key = 'drop-deck-' + kind;
+    let deck = []; try { deck = JSON.parse(localStorage.getItem(key)) || []; } catch { /* no storage: a random one */ }
+    deck = deck.filter((f) => all.some((a) => a[1] === f));
+    if (!deck.length) {
+      deck = all.map((a) => [Math.random(), a[1]]).sort((a, b) => a[0] - b[0]).map((a) => a[1]);
+    }
+    const i = Math.max(0, deck.findIndex((f) => !lately.includes(family(f)))), hit = all.find((a) => a[1] === deck[i]);
+    deck.splice(i, 1); lately.push(family(hit[1])); if (lately.length > 5) lately.shift();
+    try { localStorage.setItem(key, JSON.stringify(deck)); } catch { /* as above */ }
+    return { name: hit[0], file: `media/mac/${hit[1]}.webp` };
+  }
+  const again = async (f, n = 3) => { for (let i = 0; ; i++) try { return await f(i); } catch (e) { if (i >= n) throw e; await new Promise((ok) => setTimeout(ok, 200 * (i + 1))); } };
+  const load = (src) => again(async (n) => { const i = new Image(); i.src = src + (n ? '?' + n : ''); await i.decode(); return i; });
+  const DW = 1060, DH = 764;                             // the made-up desktop, as media/desk-*.webp are drawn
+  function cover(c, i, x, y, bw, bh) { const k = Math.max(bw / i.naturalWidth, bh / i.naturalHeight), sw = bw / k, sh = bh / k; c.drawImage(i, (i.naturalWidth - sw) / 2, (i.naturalHeight - sh) / 2, sw, sh, x, y, bw, bh); }
+  // a desktop with a window open on it, one wallpaper in each
+  async function desktop() {
+    const [back, pic, win] = await Promise.all([load(deal(mix('shot')).file), load(deal('art').file), load('media/desk-window.webp')]);
+    const cv = Object.assign(document.createElement('canvas'), { width: DW, height: DH }), c = cv.getContext('2d');
+    cover(c, back, 0, 0, DW, DH);
+    c.save(); c.beginPath(); c.roundRect(184, 140, 500, 396, 18); c.clip(); cover(c, pic, 184, 156, 500, 380); c.restore();
+    c.drawImage(win, 0, 0, DW, DH);
+    return URL.createObjectURL(await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', .9)));
+  }
+  // a recording of a desktop whose wallpaper drifts, as the aerials do: one animated svg, so the panel can play it too
+  const data = async (f) => { const b = await again(async () => { const a = await fetch(f); if (!a.ok) throw a; return a.blob(); }); return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); };
+  async function recorded() {
+    const [back, bar] = await Promise.all([data(deal(mix('rec')).file), data('media/desk.webp')]), l = Math.random() < .5 ? -1 : 1;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="519" viewBox="0 0 720 519"><style>.b{transform-origin:50% 50%;transform:scale(1.04);animation:d 14s ease-in-out infinite alternate}`
+      + `@keyframes d{from{transform:translate(${l * 22}px,-6px) scale(1.08)}to{transform:translate(${l * -30}px,8px) scale(1.2)}}@media(prefers-reduced-motion:reduce){.b{animation:none}}</style>`
+      + `<image class="b" width="720" height="519" preserveAspectRatio="xMidYMid slice" href="${back}"/><image width="720" height="519" href="${bar}"/></svg>`;
+    return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  }
+  // give a thing its next picture; settles when it's on screen
+  const short = (f) => (f.length < 21 ? f : f.slice(0, 9).trim() + '…' + f.slice(-9).trim());   // in the middle, as Finder does
+  const fresh = (o) => again(async () => {
+    const img = o.el.querySelector('img');
+    if (o.el.matches('.file')) {
+      const p = deal(mix(o.id)), i = await load(p.file); img.src = i.src; o.name = p.name;
+      const f = p.name + (o.id === 'file' ? '.mov' : '.jpg'); o.el.querySelector('.nm').textContent = short(f); o.el.setAttribute('aria-label', `Add ${o.id === 'file' ? 'a file' : 'an image'} to the drop box, ${f}`);
+    } else img.src = await (o.id === 'shot' ? desktop() : recorded());
+    await img.decode();
+  }, 2).catch(() => {});                                 // nothing loads at all: the last one stays
+  // what the panel is given. Its page is in ../app/, so it needs the whole address; ar and nat are the picture's shape
+  const shown = (o) => { const i = o.el.querySelector('img'); return { preview: i.src, ar: i.naturalWidth / i.naturalHeight, nat: i.naturalWidth }; };
+  const THINGS = [
+    { id: 'image', tip: 'Drag in an image|From Finder, Preview or Photos',
+      item: (o) => ({ kind: 'image', ...shown(o), url: shown(o).preview, title: o.name }) },
+    { id: 'file', tip: 'Drag in a file|PDFs, video, audio, anything in Finder',
+      item: (o) => ({ kind: 'file', path: o.name + '.mov', name: o.name + '.mov', title: o.name, ...shown(o), badge: 'VIDEO' }) },
+    { id: 'shot', tip: 'Take a screenshot|Drag over a region, or pick a window',
+      item: () => { const u = cropped(); return { kind: 'image', dataURL: u, preview: u, ar: DW * .52 / (DH * .64), nat: Math.round(DW * .52), name: 'Screenshot.png', title: 'Screenshot' }; } },
+    { id: 'rec', tip: 'Record the screen|Draw the area, press Stop, get a GIF',
+      item: (o) => ({ kind: 'image', ...shown(o), url: shown(o).preview, name: 'Screen Recording.gif', title: 'Screen recording', badge: 'GIF' }) },
+  ].map((o) => {
+    const g = document.createElementNS(NS, 'g'), line = document.createElementNS(NS, 'path');
+    line.setAttribute('class', 'line'); g.append(line); $('threads').append(g);
+    return Object.assign(o, { el: $('o-' + o.id), g, line, x: 0, y: 0, hx: 0, hy: 0, go: null });
+  });
+  const dealt = Promise.all(THINGS.map(fresh));
+  // where they are, new on every load: each has a shuffled list of places anywhere on the page (as fractions of it),
+  // and takes the first that's free. The list is kept, so resizing the window doesn't reshuffle them
+  const rnd = Math.random;
+  for (const o of THINGS) {
+    o.tries = Array.from({ length: 500 }, () => [rnd(), rnd()]);
+    o.aim = [rnd() - .5, rnd() - .5];                    // the spot in the box it points at
+    if (o.el.matches('.act')) o.el.style.setProperty('--big', (.78 + .4 * rnd()).toFixed(2));
+  }
+  const spots = THINGS.map((o) => [rnd(), o]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);   // who picks first
+  // the region the crosshair draws, cut out of the picture (.sel's numbers)
+  function cropped() {
+    const img = document.querySelector('#o-shot .scr > img'), nw = img.naturalWidth, nh = img.naturalHeight;
+    const cv = Object.assign(document.createElement('canvas'), { width: Math.round(nw * .52), height: Math.round(nh * .64) });
+    cv.getContext('2d').drawImage(img, nw * .15, nh * .1, cv.width, cv.height, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/png');
+  }
+  setInterval(() => { const t = Math.floor(performance.now() / 1000) % 60; $('clock').textContent = '0:' + String(t).padStart(2, '0'); }, 500);
+
+  // ---------- the face on the download button: a Mac's eyes, then Are.na's ----------
+  {
+    const face = $('face'), get = face.closest('.get'), eyes = face.querySelectorAll('i'), stars = face.querySelectorAll('svg');
+    const clamp = (x) => Math.min(1, Math.max(0, x)), glide = (x) => x * x * x * (x * (6 * x - 15) + 10), sine = (x) => (1 - Math.cos(Math.PI * x)) / 2;
+    const span = (t, a, b, f = glide) => f(clamp((t - a) / (b - a)));
+    // seconds: quicker, harder blinks, the last one (LAST) opening as stars (OPEN); a slow one (BACK to END) gives the eyes back
+    const FROM = 2.65, HARD = [[3.2, .2], [3.55, .18], [3.85, .16], [4.1, .15], [4.32, .14]], LAST = 4.55, OPEN = 4.95, HOLD = 5.6, BACK = 6.6, MID = 6.85, END = 7.1, LOOP = 7.3;
+    let t = FROM, then = 0, on = false, press = 0;
+    const blink = (at, d) => { const x = (t - at) / d; return x <= 0 || x >= 1 ? 0 : sine(1 - Math.abs(2 * x - 1)); };
+    const show = () => {
+      const mac = t < OPEN || t >= MID;
+      const shut = t >= MID ? 1 - span(t, MID, END, sine) : t >= LAST ? span(t, LAST, LAST + .1) : Math.max(...HARD.map((b) => blink(...b)));
+      // the face joins in later, on its own slower beat, then one firm squeeze until the stars open
+      const beat = t > 3.75 && t < LAST ? span(t, 3.75, LAST, sine) * .045 * (.5 - .5 * Math.cos(Math.PI * 2 * (t - 3.75) / .42)) : 0;
+      const q = beat + .05 * span(t, LAST - .05, LAST + .15) * (1 - span(t, OPEN, OPEN + .35)) + .04 * press;
+      face.style.transform = q > .0001 ? `scale(${1 + q * .3}, ${1 - q})` : '';
+      const o = span(t, OPEN, OPEN + .45), pop = 1 + .18 * Math.sin(Math.PI * o), tall = pop * Math.min(1, o * 1.6) * (1 - span(t, BACK, MID, sine));
+      for (const e of eyes) { e.style.display = mac ? '' : 'none'; e.style.transform = `scaleY(${1 - shut})`; }
+      for (const s of stars) { s.style.display = mac ? 'none' : 'block'; s.style.transform = `scale(${pop}, ${tall})`; }
+    };
+    const point = (v) => {
+      if (v === on) return; on = v;
+      if (calm.matches) { t = on ? HOLD : FROM; show(); return; }
+      if (on && (t < LAST || t >= MID)) t = LAST;        // one blink and they're stars
+      else if (on && t > BACK) t = OPEN;                 // it was closing them: open them again
+      else if (!on && t >= HOLD && t < BACK) t = BACK;   // left: straight back to the Mac's
+    };
+    const check = () => point(get.matches(':hover, :focus-visible'));
+    for (const e of ['pointerenter', 'pointerleave', 'focus', 'blur']) get.addEventListener(e, check);
+    const tick = (now) => {
+      const dt = Math.min(.05, (now - then) / 1000); then = now;
+      if (!calm.matches) {
+        t += dt; if (on) t = Math.min(t, HOLD); else if (t >= LOOP) t = FROM;
+        press += ((get.matches(':active') ? 1 : 0) - press) * Math.min(1, dt * 18); show();
+      }
+      requestAnimationFrame(tick);
+    };
+    const still = () => { if (calm.matches) { t = on ? HOLD : FROM; press = 0; show(); } };
+    calm.addEventListener('change', still); still(); requestAnimationFrame(tick);
+    // clicked: it shuts, and stays shut until the pointer has left and come back
+    get.addEventListener('click', () => get.classList.add('got'));
+    for (const e of ['pointerenter', 'pointerleave', 'blur']) get.addEventListener(e, () => get.classList.remove('got'));
+
+    // ---------- the folder: the front leans open, the sheet comes up on its own spring, and it all turns to the pointer ----------
+    const q = (c) => get.querySelector(c), turn = q('.turn'), front = q('.front'), dark = q('.dark'), dn = q('.dn'), rand = (a, b) => a + Math.random() * (b - a);
+    const sheet = { el: q('.next'), p: 0, v: 0, dx: 0, tilt: 0 }, RISE = 80, LATE = .05;
+    const lid = { p: 0, v: 0 }, yaw = { p: 0, v: 0 }, STEP = 1 / 240;
+    let state = 'rest', since = 0, aim = 0, pad = 26, run = false, last = 0, left = 0;
+    const spring = (o, to, a, c) => { o.v += (a * (to - o.p) - c * o.v) * STEP; o.p += o.v * STEP; };
+    const targets = () => {
+      const open = state === 'over' ? 1 : state === 'down' || (state === 'got' && since < .12) ? 1.12 : 0;   // the front waits for the sheet to fall in
+      return [open, state === 'over' ? aim : 0, state === 'over' ? (since > LATE ? 1 : 0) : state === 'rest' ? 0 : -.05];
+    };
+    const move = () => {
+      since += STEP; const [open, to, out] = targets(), fall = out < 0;
+      spring(lid, open, open ? 190 : 285, open ? 24 : 31); if (lid.p < 0) { lid.p = 0; lid.v *= -.25; }   // shut is shut: it taps the back
+      spring(yaw, to, 120, 20); spring(sheet, out, fall ? 420 : 200, fall ? 38 : state === 'rest' ? 28 : 17);
+    };
+    const place = () => {
+      turn.style.transform = Math.abs(yaw.p) > .001 ? `rotateY(${13 * yaw.p}deg)` : '';
+      const p = Math.max(0, sheet.p), o = Math.min(1, lid.p);
+      sheet.el.style.transform = `translate(${sheet.dx * p}px, ${pad - 3 - RISE * p + Math.max(0, -sheet.p) * 100}px) rotate(${sheet.tilt * p}deg)`;
+      dark.style.opacity = o; front.style.transform = lid.p > .001 ? `rotateX(${-28 * lid.p}deg)` : ''; front.style.setProperty('--lit', o * .4); dn.style.transform = `translateY(${3 * o}px)`;
+    };
+    const frame = (now) => {
+      left += Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+      if (calm.matches) { since = 9; [lid.p, , sheet.p] = targets(); yaw.p = lid.v = yaw.v = sheet.v = 0; }   // Reduce Motion: straight there, and it doesn't turn
+      else for (; left >= STEP; left -= STEP) move();
+      place();
+      const [open, to, out] = targets(), still = (o, t) => Math.abs(o.p - t) < .0005 && Math.abs(o.v) < .005;
+      if (calm.matches || (still(lid, open) && still(yaw, to) && since > .35 && still(sheet, out))) { run = false; return; }
+      requestAnimationFrame(frame);
+    };
+    const wake = () => { if (!run) { run = true; left = 0; last = performance.now(); requestAnimationFrame(frame); } };
+    const look = () => {
+      const now = get.classList.contains('got') ? 'got' : get.matches(':active') ? 'down' : get.matches(':hover, :focus-visible') ? 'over' : 'rest';
+      if (now === state) return;
+      if (now === 'over') { sheet.dx = rand(-4, 4); sheet.tilt = rand(.5, 2) * (sheet.tilt > 0 ? -1 : 1); }   // never the same way twice
+      state = now; since = 0; wake();
+    };
+    const size = () => { const h = front.offsetHeight; pad = get.offsetHeight - h; place(); };
+    addEventListener('resize', size); size();
+    get.addEventListener('pointermove', (e) => { const r = get.getBoundingClientRect(); aim = clampTo((e.clientX - r.x) / r.width * 2 - 1); wake(); });
+    function clampTo(x) { return Math.min(1, Math.max(-1, x)); }
+    for (const e of ['pointerenter', 'pointerleave', 'pointerdown', 'focus', 'blur']) get.addEventListener(e, () => requestAnimationFrame(look));
+    for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => requestAnimationFrame(look));
+    new MutationObserver(look).observe(get, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  let w, app, W = 0, H = 0, cy = 0, moving = false, held = null, capturing = false;
+  const bare = () => stage.classList.contains('bare');
+  const IDLE = 'Drag anything in|Files, screenshots, recordings';
+  let tipNow = IDLE;                                     // what the box says; the app blanks it when the pointer leaves a button
+  const say = (tip) => { tipNow = tip || IDLE; if (w && bare() && !app.tip) w.setDzLabel({ dataset: { tip: tipNow } }); };
+  setInterval(() => { if (w && bare() && !capturing && !app.tip && !w.$('dzlabel').classList.contains('show')) say(tipNow); }, 1200);
+
+  // ---------- where things go ----------
+  function boxRect() {                                   // the drop area when it's empty, the whole panel once it's open
+    const p = panel.getBoundingClientRect(); if (!bare()) return p;
+    const d = w.$('dropzone').getBoundingClientRect(); return new DOMRect(p.x + d.x, p.y + d.y, d.width, d.height);
+  }
+  let box = new DOMRect(), laid = '';
+  // a straight line from a thing at x, y: from just outside it to just outside the box
+  function arrow(o, x, y) {
+    const mx = x + o.w / 2, my = y + o.h / 2, bw = box.width / 2, bh = Math.min(box.height, 330) / 2;
+    const ax = box.left + bw + o.aim[0] * bw, ay = cy + o.aim[1] * bh, dx = ax - mx, dy = ay - my;
+    const out = Math.min((o.w / 2 + 12) / (Math.abs(dx) || 1), (o.h / 2 + 12) / (Math.abs(dy) || 1));
+    const on = Math.min(((dx > 0 ? ax - box.left : box.right - ax) + 10) / (Math.abs(dx) || 1), ((dy > 0 ? ay - box.top : box.bottom - ay) + 10) / (Math.abs(dy) || 1));
+    if (out + on >= 1) return null;
+    const x0 = mx + dx * out, y0 = my + dy * out, x1 = ax - dx * on, y1 = ay - dy * on, lx = x1 - x0, ly = y1 - y0;
+    return Math.hypot(lx, ly) < 24 ? null : { x0, y0, x1, y1 };
+  }
+  const near = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
+  const crosses = (l, b) => l && [0, .15, .3, .45, .6, .75, .9, 1].some((t) => {
+    const x = l.x0 + (l.x1 - l.x0) * t, y = l.y0 + (l.y1 - l.y0) * t;
+    return x > b.x - 8 && x < b.x + b.w + 8 && y > b.y - 8 && y < b.y + b.h + 8;
+  });
+  function scatter(small) {
+    const open = !bare(), foot = [...document.querySelector('footer').children].map((n) => { const f = n.getBoundingClientRect(), b = stage.getBoundingClientRect(); return { x: f.x - b.x, y: f.y - b.y, w: f.width, h: f.height + 24 }; });
+    foot[1].w = W - foot[1].x;                           // and whatever sits in the corner after it
+    if (small) {                                         // a phone: above and below the box, wherever there's room
+      const act = (o) => o.el.matches('.act');           // the captures are too tall to go under it
+      [...spots.filter(act), ...spots.filter((o) => !act(o))].forEach((o, i) => {
+        const [u, v] = o.tries[0], c = W / 2 - 12 - o.w, left = i % 2 ? W / 2 + 4 : 8, up = i < 2;
+        o.hx = left + u * Math.max(0, c);                // each row keeps its height; a shorter thing sits anywhere in it
+        o.hy = (up ? rows.top : rows.low) + v * ((up ? rows.tall : o.h) - o.h);
+      });
+      return;
+    }
+    const ic = open ? { x: W / 2 - 26, y: box.y / 2 - 26, w: 52, h: 52 } : { x: W / 2 - 54, y: box.y / 2 - 54, w: 108, h: 108 };
+    const mid = { x: box.left, y: box.top, w: box.width, h: box.height }, cam = { x: 24, y: 24, w: 32, h: 32 }, L = Math.max(20, W / 2 - 800), R = Math.min(W - 20, W / 2 + 800), done = [];
+    for (const o of spots) {
+      const fits = (x, y, gap, lines) => {
+        const me = { x, y, w: o.w, h: o.h };
+        if (near(me, mid, gap * 1.8) || near(me, ic, gap / 2) || near(me, cam, gap / 2) || foot.some((f) => near(me, f, gap / 2)) || done.some((d) => near(me, d, gap))) return false;
+        if (!lines) return true;
+        const l = arrow(o, x, y);
+        return l && !crosses(l, ic) && !crosses(l, cam) && !done.some((d) => crosses(l, d) || crosses(d.line, me));
+      };
+      // opening the panel moves only what it would cover
+      const all = o.tries.map(([u, v]) => [L + u * (R - L - o.w), 20 + v * (H - 40 - o.h)]); if (open && o.free) all.unshift(o.free);
+      let at; for (const [gap, lines] of [[26, 1], [14, 1], [14, 0], [5, 0]]) if ((at = all.find(([x, y]) => fits(x, y, gap, lines)))) break;
+      [o.hx, o.hy] = at || all[0]; if (!open) o.free = [o.hx, o.hy];
+      done.push({ x: o.hx, y: o.hy, w: o.w, h: o.h, line: arrow(o, o.hx, o.hy) });
+    }
+  }
+  // A phone, top to bottom: icon, the captures, the box, the files, the foot, with the same gap between each. Short of
+  // room the box gives way first, then the things. Open: the icon, the panel midway to the foot, the foot
+  const rows = {}, ICON = 61, GAP = 12, REST = 404;      // the icon's bottom; the least gap; the panel but for its pictures
+  function phone() {
+    const foot = Math.min(...[...document.querySelector('footer').children].map((n) => n.offsetTop)) + document.querySelector('footer').offsetTop;
+    const wide = Math.min(330, W - 36), room = foot - ICON - 4 * GAP - 59;                       // 59: the Stop bar and the file's name
+    const dz = Math.round(Math.max(210, Math.min(wide, room - 205))), k = Math.max(.6, Math.min(1, (room - dz) / 205, (W - 32) / 2 / 156));
+    stage.style.setProperty('--k', k.toFixed(3));
+    const up = Math.max(...THINGS.filter((o) => o.el.matches('.act')).map((o) => o.el.offsetHeight)), low = Math.max(...THINGS.filter((o) => o.el.matches('.file')).map((o) => o.el.offsetHeight));
+    const gap = Math.max(8, (foot - ICON - up - low - dz) / 4), tight = foot - ICON - 2 * GAP - REST < 160;
+    stage.classList.toggle('tight', tight);
+    Object.assign(rows, { top: ICON + gap, tall: up, dz, cy: ICON + 2 * gap + up + dz / 2, low: ICON + 3 * gap + up + dz, foot, from: tight ? 0 : ICON });
+    return Math.max(124, Math.min(330, foot - rows.from - 2 * GAP - REST));
+  }
+  function place(resized) {
+    if (!w) return;
+    W = stage.clientWidth; H = stage.clientHeight; cy = H / 2;
+    const h = parseFloat(panel.style.height), small = W < 828;
+    // the picture area gives way on short screens so the whole panel fits
+    if (!small) { stage.style.removeProperty('--k'); stage.classList.remove('tight'); }
+    const root = w.document.documentElement.style; root.setProperty('--gridmax', (small ? phone() : Math.max(170, Math.min(330, H - 500))) + 'px');
+    if (small) { cy = rows.cy; root.setProperty('--dz', rows.dz + 'px'); } else root.removeProperty('--dz');
+    const d = w.$('dropzone');
+    if (d.offsetHeight) { place.dz = d.offsetTop + d.offsetHeight / 2; place.dw = d.offsetWidth; place.dh = d.offsetHeight; }
+    const top = Math.round(bare() ? cy - place.dz : small ? (rows.from + rows.foot - h) / 2 : Math.max(72, (H - h) / 2 + 24));
+    panel.style.transform = $('edge').style.transform = `translateY(${top}px)`;
+    if (!easing) $('edge').style.height = h + 'px';
+    // where the arrows end: the drop area, or the open panel
+    box = bare() ? new DOMRect(W / 2 - place.dw / 2, cy - place.dh / 2, place.dw, place.dh) : new DOMRect((W - panel.offsetWidth) / 2, top, panel.offsetWidth, h);
+    icon.style.transform = bare() && !small ? `translateY(${box.y / 2}px)` : `translateY(${bare() ? 40 : top / 2}px) scale(.4)`;   // midway between the page's top and the box, or the open panel
+    for (const o of THINGS) { o.w = o.el.offsetWidth; o.h = o.el.offsetHeight; }
+    const key = [W, H, bare(), box.height, ...THINGS.map((o) => o.h)].join();
+    if (key !== laid) { if (laid.split(',').slice(0, 2).join() !== W + ',' + H) for (const o of THINGS) o.free = null; laid = key; scatter(small); }
+    for (const o of THINGS) {
+      // one that's in the panel stays where it was let go until it has faded; giveBack() puts it home
+      if (o !== held && !o.go && !o.in && (o.x !== o.hx || o.y !== o.hy)) {
+        if (resized || !o.set) { o.x = o.hx; o.y = o.hy; } else glide(o);
+      }
+      o.set = true; draw(o);
+    }
+  }
+
+  // ---------- drawing: a thing, and its arrow towards the side of the box ----------
+  function draw(o) {
+    o.el.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px)`;
+    const l = o.in ? null : arrow(o, o.x, o.y);
+    o.g.style.opacity = l ? 1 : 0;
+    if (!l) return;
+    const { x0, y0, x1, y1 } = l, n = (v) => v.toFixed(1);
+    // drawn from the box back, so the dashes hold still at the box while a thing is dragged
+    o.line.setAttribute('d', `M${n(x1)} ${n(y1)}L${n(x0)} ${n(y0)}`);
+  }
+  // a plain glide home, no overshoot, when it's let go outside the box
+  function glide(o) { o.go = { x: o.x, y: o.y, t: performance.now() }; if (!moving) { moving = true; requestAnimationFrame(tick); } }
+  function tick(now) {
+    let busy = false;
+    for (const o of THINGS) {
+      if (!o.go) continue;
+      const { x, y, t } = o.go, k = calm.matches ? 1 : Math.max(0, Math.min(1, (now - t) / 260)), e = 1 - (1 - k) ** 3;
+      o.x = x + (o.hx - x) * e; o.y = y + (o.hy - y) * e;
+      if (k === 1) o.go = null; else busy = true;
+      draw(o);
+    }
+    if (busy) requestAnimationFrame(tick); else moving = false;
+  }
+
+  // ---------- into the panel, and back out ----------
+  function take(o) {
+    const pic = o.el.querySelector('.pic, .scr').getBoundingClientRect(), from = o.id !== 'shot' ? pic   // the screenshot is the region in it (.sel)
+      : new DOMRect(pic.x + pic.width * .15, pic.y + pic.height * .1, pic.width * .52, pic.height * .64);
+    o.in = true; o.go = null; o.el.classList.add('in'); o.g.style.opacity = 0;
+    const before = app.state.media.length;
+    w.addMedia([o.item(o)]);                              // the app's own function, as its drop handler calls it
+    o.added = app.state.media[before];
+    if (!calm.matches) fly(o, from);
+  }
+  // its picture travels from where it was let go to its tile in the panel, following the panel as that opens;
+  // the tile itself stays unseen until the picture lands on it
+  function fly(o, from) {
+    const it = o.added, b = stage.getBoundingClientRect(), img = Object.assign(new Image(), { className: 'fly', alt: '', draggable: false });
+    img.src = o.id === 'shot' ? it.preview : o.el.querySelector('img').currentSrc;
+    stage.append(img);
+    const tile = () => w.$('grid').querySelectorAll('.m')[app.state.media.indexOf(it)]?.querySelector('.fit');
+    const t0 = performance.now(), MS = MOVE;
+    let hid = null;
+    const step = () => {
+      const f = o.in && o.added === it ? tile() : null, k = Math.min(1, (performance.now() - t0) / MS), e = inOut(k);
+      if (hid && hid !== f) hid.style.opacity = '';
+      if (!f) { img.remove(); return; }                  // taken out again on the way
+      hid = f; f.style.opacity = 0;
+      const p = panel.getBoundingClientRect(), r = f.querySelector('img').getBoundingClientRect(), ok = r.width > 1;
+      const to = ok ? { x: p.x + r.x, y: p.y + r.y, width: r.width, height: r.height } : from, mix = (n) => from[n] + (to[n] - from[n]) * e;
+      img.style.width = mix('width') + 'px'; img.style.height = mix('height') + 'px';
+      img.style.transform = `translate(${mix('x') - b.x}px, ${mix('y') - b.y}px)`;
+      if (k < 1 || (!ok && performance.now() - t0 < 1500)) requestAnimationFrame(step);
+      else { f.style.opacity = ''; requestAnimationFrame(() => img.remove()); }
+    };
+    step();
+  }
+  // The panel redraws its pictures from scratch whenever one comes or goes. This eases the ones that stay, the picture
+  // area, all that's below it and the outline from how they were to how they'll be, in step with fly().
+  let easing = 0;
+  const MOVE = 460, inOut = (k) => (k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
+  function easeGrid() {
+    const redraw = w.renderMedia, grid = w.$('grid'), body = w.document.body;
+    let drawn = [];                                      // what the tiles on screen stand for, in order
+    const box = (f) => f.querySelector('.fit') || f;
+    w.renderMedia = () => {
+      const was = new Map(), g0 = grid.offsetHeight, h0 = body.offsetHeight, t = grid.getBoundingClientRect();
+      if (g0) [...grid.querySelectorAll('.m')].forEach((f, i) => { const b = box(f).getBoundingClientRect(); if (drawn[i]) was.set(drawn[i], { x: b.x - t.x, y: b.y - t.y, w: b.width, h: b.height, img: f.querySelector('.fit img'), ar: box(f).style.getPropertyValue('--ar'), nat: box(f).style.getPropertyValue('--nat') }); });
+      cancelAnimationFrame(easing); easing = 0; grid.style.height = body.style.height = panel.style.minHeight = '';
+      redraw();
+      drawn = [...app.state.media];
+      const figs = [...grid.querySelectorAll('.m')], stay = [];
+      drawn.forEach((it, i) => {
+        const a = was.get(it), f = figs[i]; if (!f) return;
+        if (!a && it.ar && f.querySelector('.fit')) {    // a new one of a known shape: laid out right before its picture loads
+          box(f).style.setProperty('--ar', it.ar); box(f).style.setProperty('--nat', it.nat + 'px');
+          if (figs.length === 1) grid.style.aspectRatio = String(Math.min(2.4, Math.max(1, it.ar)));
+        }
+        if (!a) return;
+        if (a.img && a.ar) {                             // keep the picture that's already loaded: no blank frame, and a GIF plays on
+          box(f).querySelector('img').replaceWith(a.img); box(f).style.setProperty('--ar', a.ar); box(f).style.setProperty('--nat', a.nat);
+          if (figs.length === 1) grid.style.aspectRatio = String(Math.min(2.4, Math.max(1, a.ar)));
+        }
+        stay.push({ f, el: box(f), a });
+      });
+      app.settle();                                      // the panel's final height now, not a moment later
+      if (!stay.length || calm.matches) { place(); return; }
+      const g1 = grid.offsetHeight, h1 = w.innerHeight, o = grid.getBoundingClientRect(), shape = grid.style.aspectRatio;
+      for (const s of stay) { const b = s.el.getBoundingClientRect(); s.b = { x: b.x - o.x, y: b.y - o.y, w: b.width, h: b.height }; }
+      if (g0 === g1 && h0 === h1 && stay.every(({ a, b }) => ['x', 'y', 'w', 'h'].every((n) => Math.abs(a[n] - b[n]) < .5)) && stay.length === figs.length) { place(); return; }
+      const t0 = performance.now(), pic = (s) => s.el !== s.f;
+      for (const s of stay) { s.f.style.overflow = 'visible'; s.el.style.zIndex = 1; }   // over the other cells on its way
+      panel.style.minHeight = h0 + 'px';                  // if it's getting shorter, its foot stays in view till the end
+      grid.style.aspectRatio = 'auto';
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / MOVE), e = inOut(k), mix = (a, b) => a + (b - a) * e;
+        app.hush();                                      // its own row snapping waits for the end
+        if (k === 1) {
+          easing = 0; grid.style.height = body.style.height = panel.style.minHeight = ''; grid.style.aspectRatio = shape;
+          for (const s of stay) { s.f.style.overflow = s.el.style.zIndex = s.el.style.transform = ''; if (pic(s)) s.el.style.width = s.el.style.height = ''; }
+          w.snapToRows(); place(); return;
+        }
+        const h = mix(h0, h1); grid.style.height = mix(g0, g1) + 'px'; body.style.height = $('edge').style.height = h + 'px';
+        for (const s of stay) { s.el.style.transform = 'none'; if (pic(s)) { s.el.style.width = mix(s.a.w, s.b.w) + 'px'; s.el.style.height = mix(s.a.h, s.b.h) + 'px'; } }
+        const at = grid.getBoundingClientRect(), now = stay.map((s) => s.el.getBoundingClientRect());
+        stay.forEach((s, i) => { s.el.style.transform = `translate(${mix(s.a.x, s.b.x) - (now[i].x - at.x)}px, ${mix(s.a.y, s.b.y) - (now[i].y - at.y)}px)`; });
+        easing = requestAnimationFrame(step);
+      };
+      step();
+    };
+  }
+  function giveBack(o) {
+    o.in = false; o.added = null; o.x = o.hx; o.y = o.hy; draw(o);
+    fresh(o).then(() => { if (!o.in) o.el.classList.remove('in'); });   // it fades back in at home, with a new picture
+  }
+  function sync() {                                      // the panel changed: show all of it, or only its drop area
+    const s = app.state, empty = !w.$('connect').hidden && !w.$('mediapane').hidden && !w.$('dropzone').hidden;
+    if (empty !== bare()) {
+      stage.classList.toggle('bare', empty); stage.classList.toggle('open', !empty);
+      w.document.documentElement.classList.toggle('bare', empty);
+      if (empty) say(null); else w.setDzLabel(null);
+      $('say').textContent = empty ? 'Drag, screenshot or record anything on your Mac into Are.na.' : 'A demo with sample channels. Nothing leaves this page.';
+    }
+    for (const o of THINGS) if (o.in && !s.media.includes(o.added)) giveBack(o);
+    place();
+  }
+
+  // ---------- dragging ----------
+  const hot = (on) => w.document.body.classList.toggle('dragging', on);
+  const inside = (x, y, r = boxRect()) => x > r.left && x < r.right && y > r.top && y < r.bottom;
+  for (const o of THINGS) {
+    let gx, gy, sx, sy, moved;
+    o.el.addEventListener('pointerdown', (e) => {
+      if (e.button || held || !w || capturing) return;
+      held = o; o.go = null; moved = false; gx = e.clientX - o.x; gy = e.clientY - o.y; sx = e.clientX; sy = e.clientY;
+      o.el.setPointerCapture(e.pointerId); o.el.classList.add('held');
+    });
+    o.el.addEventListener('pointermove', (e) => {
+      if (held !== o) return;
+      if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 4) return;
+      if (!moved) { moved = true; say('Drop it here'); }
+      o.x = e.clientX - gx; o.y = e.clientY - gy; draw(o); if (!panelHidden()) hot(inside(e.clientX, e.clientY));
+    });
+    const end = (e) => {
+      if (held !== o) return;
+      held = null; o.el.classList.remove('held'); hot(false); say(null);
+      if (e.type === 'pointerup' && moved && !panelHidden() && inside(e.clientX, e.clientY)) take(o); else glide(o);
+      o.dragged = moved;
+    };
+    o.el.addEventListener('pointerup', end); o.el.addEventListener('pointercancel', end);
+    o.el.addEventListener('click', () => {               // a click, tap or Return sends it in by itself
+      if (o.dragged) { o.dragged = false; return; }
+      if (o.in || panelHidden() || !w) return;
+      take(o);
+    });
+    o.el.addEventListener('pointerenter', (e) => { if (held || e.pointerType === 'touch') return; say(o.tip); });
+    o.el.addEventListener('pointerleave', () => { if (!held) say(null); });
+  }
+  const panelHidden = () => capturing;
+
+  // ---------- real things: drop or paste anywhere on the page, the panel takes it ----------
+  let inner = 0, outT;
+  addEventListener('dragover', (e) => {
+    e.preventDefault(); if (!w || capturing) return;
+    e.dataTransfer.dropEffect = 'copy'; hot(true); stage.classList.add('incoming');
+    clearTimeout(outT); outT = setTimeout(() => { if (performance.now() - inner > 200) hot(false); stage.classList.remove('incoming'); }, 260);
+  });
+  addEventListener('drop', (e) => {
+    e.preventDefault(); clearTimeout(outT); stage.classList.remove('incoming');
+    if (w && !capturing) w.dispatchEvent(new w.DragEvent('drop', { dataTransfer: e.dataTransfer, cancelable: true }));
+  });
+  addEventListener('paste', (e) => {
+    if (w && !capturing) w.document.body.dispatchEvent(new w.ClipboardEvent('paste', { clipboardData: e.clipboardData, bubbles: true, cancelable: true }));
+  });
+
+  // ---------- drawing this page to a picture (a browser can't photograph itself) ----------
+  function paint(c, el) {                                // boxes, pictures, svg and text, where the page has them
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (cs.visibility === 'hidden' || cs.opacity === '0' || !r.width) return;
+    c.save(); c.globalAlpha *= cs.opacity;
+    const rr = () => { c.beginPath(); c.roundRect(r.x, r.y, r.width, r.height, parseFloat(cs.borderRadius) || 0); };
+    if (cs.display !== 'inline' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+      const g = cs.backgroundImage.startsWith('linear-gradient') && cs.backgroundImage.match(/rgba?\([^)]+\)/g), f = g && c.createLinearGradient(0, r.y, 0, r.bottom);   // top to bottom, evenly spaced: all this page has
+      if (f) g.forEach((x, i) => f.addColorStop(i / (g.length - 1), x));
+      rr(); c.fillStyle = f || cs.backgroundColor; c.fill();
+    }
+    if (cs.borderStyle.includes('solid')) for (const [n, x, y, bw, bh] of [['Top', r.x, r.y, r.width, 1], ['Bottom', r.x, r.bottom - 1, r.width, 1], ['Left', r.x, r.y, 1, r.height], ['Right', r.right - 1, r.y, 1, r.height]])
+      if (parseFloat(cs[`border${n}Width`])) { c.fillStyle = cs[`border${n}Color`]; c.fillRect(x, y, bw, bh); }
+    if (cs.overflow === 'hidden') { rr(); c.clip(); }
+    if (el.className === 'well') { c.beginPath(); c.rect(r.x - 90, r.y - 170, r.width + 180, r.height + 169); c.clip(); }
+    if (el.className === 'sel') {                        // the region: dim what's outside it (its parent clips)
+      c.beginPath(); c.rect(r.x - 400, r.y - 400, r.width + 800, r.height + 800); c.rect(r.x, r.y, r.width, r.height); c.fillStyle = '#00000080'; c.fill('evenodd');
+      c.strokeStyle = '#ffffffd9'; c.lineWidth = 1; c.strokeRect(r.x - .5, r.y - .5, r.width + 1, r.height + 1);
+    }
+    if (el.localName === 'img') {
+      const nw = el.naturalWidth, nh = el.naturalHeight, k = Math.max(r.width / nw, r.height / nh), sw = r.width / k, sh = r.height / k;
+      if (cs.filter !== 'none') c.filter = cs.filter;      // the camel's grey
+      if (nw) c.drawImage(el, (nw - sw) / 2, (nh - sh) / 2, sw, sh, r.x, r.y, r.width, r.height);
+    } else if (el.localName === 'svg') {
+      c.translate(r.x, r.y); c.scale(r.width / el.viewBox.baseVal.width, r.height / el.viewBox.baseVal.height); c.fillStyle = c.strokeStyle = cs.color; c.lineWidth = parseFloat(cs.strokeWidth); c.lineCap = c.lineJoin = 'round';
+      el.querySelectorAll('path').forEach((p) => { const d = new Path2D(p.getAttribute('d')); if (cs.stroke === 'none') c.fill(d, 'evenodd'); else c.stroke(d); });
+    } else for (const n of el.childNodes) {
+      if (n.nodeType === 1) { paint(c, n); continue; }
+      if (n.nodeType !== 3 || !n.data.trim()) continue;
+      const lines = [], g = document.createRange();
+      for (let i = 0; i < n.length; i++) {
+        g.setStart(n, i); g.setEnd(n, i + 1); const b = g.getBoundingClientRect(); if (!b.width) continue;
+        const l = lines.at(-1);
+        if (l && Math.abs(l.y - b.y) < 3) { l.s += n.data[i]; l.r = b.right; } else lines.push({ s: n.data[i], x: b.x, y: b.y, h: b.height, r: b.right });
+      }
+      c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; c.textBaseline = 'middle';
+      for (const l of lines) {
+        if (cs.display === 'inline' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') { c.fillStyle = cs.backgroundColor; c.fillRect(l.x, l.y - 2, l.r - l.x, l.h + 4); }
+        c.fillStyle = cs.color; c.fillText(l.s.trimEnd(), l.x, l.y + l.h / 2);
+      }
+    }
+    c.restore();
+  }
+  function camera() {                                    // things are painted once, then placed as they move
+    const S = 2, sprites = new Map();
+    for (const o of THINGS) {
+      if (o.in) continue;
+      const keep = o.el.style.transform; o.el.style.transform = 'none';
+      const b = stage.getBoundingClientRect(), cv = Object.assign(document.createElement('canvas'), { width: (o.w + 8) * S, height: (o.h + 8) * S }), c = cv.getContext('2d');
+      c.scale(S, S); c.translate(4 - b.x, 4 - b.y); paint(c, o.el); o.el.style.transform = keep; sprites.set(o, cv);
+    }
+    return (r, scale = S) => {
+      const cv = Object.assign(document.createElement('canvas'), { width: Math.round(r.width * scale), height: Math.round(r.height * scale) }), c = cv.getContext('2d');
+      const b = stage.getBoundingClientRect(), css = getComputedStyle(document.documentElement);
+      c.scale(scale, scale); c.translate(-r.x, -r.y); c.fillStyle = css.backgroundColor; c.fillRect(r.x, r.y, r.width, r.height);
+      paint(c, icon); paint(c, document.querySelector('.camel')); paint(c, document.querySelector('footer'));
+      c.translate(b.x, b.y); c.strokeStyle = css.getPropertyValue('--line'); c.lineWidth = 1;
+      for (const [o] of sprites) {
+        if (o.in || o.g.style.opacity === '0') continue;
+        c.setLineDash([3, 2]); c.stroke(new Path2D(o.line.getAttribute('d'))); c.setLineDash([]);
+      }
+      for (const [o, s] of sprites) {
+        if (o.in) continue;
+        c.drawImage(s, o.x - 4, o.y - 4, o.w + 8, o.h + 8);
+      }
+      return cv;
+    };
+  }
+
+  // ---------- capture region / window: the panel steps aside, as in the app ----------
+  const aside = (on) => { capturing = on; stage.classList.toggle('capturing', on); };
+  function pick(mode) {
+    return new Promise((ok) => {
+      const cap = document.createElement('div'), sel = document.createElement('i'); cap.id = 'cap'; cap.className = mode; cap.append(sel); document.body.append(cap);
+      let a = null, r = null;
+      const show = () => { sel.style.display = r ? 'block' : 'none'; if (r) Object.assign(sel.style, { left: r.x + 'px', top: r.y + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+      const done = (v) => { cap.remove(); removeEventListener('keydown', key, true); ok(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+      const under = (e) => THINGS.find((o) => !o.in && inside(e.clientX, e.clientY, o.el.getBoundingClientRect()))?.el.getBoundingClientRect() || new DOMRect(0, 0, innerWidth, innerHeight);
+      addEventListener('keydown', key, true); window.focus();
+      cap.onpointerdown = (e) => { if (e.button) return; cap.setPointerCapture(e.pointerId); a = [e.clientX, e.clientY]; };
+      cap.onpointermove = (e) => {
+        if (mode === 'window') r = under(e);
+        else if (a) r = new DOMRect(Math.min(a[0], e.clientX), Math.min(a[1], e.clientY), Math.abs(a[0] - e.clientX), Math.abs(a[1] - e.clientY));
+        show();
+      };
+      cap.onpointerup = (e) => { if (!a) return; if (mode === 'window') r = under(e); done(r && r.width > 7 && r.height > 7 ? r : null); };
+    });
+  }
+  async function screenshot(mode) {
+    if (capturing) return null;
+    aside(true);
+    try { const r = await pick(mode); return r && camera()(r).toDataURL('image/png'); }
+    finally { aside(false); }
+  }
+
+  // ---------- record: the app's own area picker and Stop bar over this page; the frames play back as one picture ----------
+  let clip = null;
+  const over = (src, css) => {
+    const f = Object.assign(document.createElement('iframe'), { className: 'over', src });
+    f.style.cssText = css + `;color-scheme:${document.documentElement.dataset.theme || 'normal'}`; document.body.append(f); return f;
+  };
+  const once = (f, ...names) => new Promise((ok) => names.forEach((n) => f.addEventListener(n, (e) => ok(e), { once: true })));
+  async function record() {
+    if (capturing) return null;
+    aside(true);
+    const extra = [];
+    try {
+      const reg = over('../app/region.html?v=2', 'inset:0;width:100%;height:100%'); extra.push(reg);
+      reg.regionWindows = () => THINGS.filter((o) => !o.in).map((o) => o.el.getBoundingClientRect());   // Window picks a file here, as the screenshot tool does
+      reg.onload = () => reg.contentWindow.focus();
+      const e = await once(reg, 'region-done', 'region-cancel');
+      if (e.type !== 'region-done') return null;
+      const { x, y, width, height } = e.detail, r = new DOMRect(x, y, width, height);
+      const b = e.detail.bar, bar = over('../app/recbar.html?v=2', `left:${b.x}px;top:${b.y}px;width:${b.width}px;height:${b.height}px`); extra.push(bar);   // takes over from the picker's bar, in its spot
+      await once(bar, 'load'); reg.remove();
+      const area = document.createElement('div'); area.id = 'area'; area.style.cssText = `left:${x - 1}px;top:${y - 1}px;width:${width + 2}px;height:${height + 2}px`;
+      document.body.append(area); extra.push(area);
+      const shoot = camera(), k = Math.min(1.5, 640 / width), frames = [], MS = 100;
+      const t = setInterval(() => { if (frames.length < 100) frames.push(shoot(r, k).toDataURL('image/jpeg', .85)); else bar.dispatchEvent(new Event('region-stop')); }, MS);
+      frames.push(shoot(r, k).toDataURL('image/jpeg', .85));
+      await once(bar, 'region-stop'); clearInterval(t);
+      const n = frames.length, iw = Math.round(width * k), ih = Math.round(height * k);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${iw}" height="${ih}" viewBox="0 0 ${iw} ${ih}"><style>.f{visibility:hidden;animation:f ${n * MS}ms step-end infinite}@keyframes f{0%{visibility:visible}${100 / n}%{visibility:hidden}}</style>`
+        + frames.map((f, i) => `<image ${i ? `class="f" style="animation-delay:${i * MS}ms"` : ''} width="${iw}" height="${ih}" href="${f}"/>`).join('') + '</svg>';
+      clip = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      return 'Screen Recording.gif';
+    } finally { extra.forEach((n) => n.remove()); aside(false); }
+  }
+
+  // ---------- the panel ----------
+  let tries = 0;
+  function start() {
+    let ok = false; try { ok = !!panel.contentWindow.arena; } catch { /* the browser's error page */ }
+    if (!ok) { if (tries++ < 5) setTimeout(() => { panel.src = '../app/index.html?' + tries; }, 400 * tries); return; }   // it didn't load: ask again
+    panel.removeEventListener('load', start);
+    w = panel.contentWindow; const d = w.document;
+    const css = d.createElement('style');
+    css.textContent = `header, .search, .tabs, .list, footer { transition: opacity .3s .08s; }
+      html.bare :is(header, .search, .tabs, .list, footer) { opacity: 0; visibility: hidden; transition: none; }
+      header { -webkit-app-region: no-drag; } .resize, .grip { display: none; }
+      .grid { max-height: var(--gridmax, 330px); }
+      html.bare .dropzone { aspect-ratio: auto; height: var(--dz, 330px); }`;
+    d.head.append(css);
+    const js = d.createElement('script');                // the panel's own state, which its script keeps to itself
+    js.textContent = `window.panelApp = { state, get tip() { return tipFor; }, hush: () => clearTimeout(snapTimer),
+      settle() {                                         // snapToRows(), without its wait
+        const list = $('list'), cur = innerHeight; if (inSignin() || !list.offsetHeight) return;
+        const at = list.clientHeight + (baseH - cur) - LIST_PAD_TOP, rows = Math.floor(at / ROW);
+        expectH = rows >= MIN_ROWS ? baseH - (at - rows * ROW) : baseH + (MIN_ROWS * ROW - at);
+        if (Math.abs(expectH - cur) >= 1) arena.resizeBy(expectH - cur);
+      } };`; d.body.append(js); app = w.panelApp; w.$ = (id) => d.getElementById(id);
+
+    const a = w.arena;
+    a.screenshot = screenshot; a.record = record; a.preview = async (p) => (/^Screen Recording/.test(p) ? clip : null);
+    let full = null;
+    a.resizeBy = (dy) => { if (!Number.isFinite(dy)) return; panel.style.height = Math.max(300, Math.round(parseFloat(panel.style.height) + dy)) + 'px'; place(); setTimeout(() => w.snapToRows(), 60); };
+    a.compact = (h) => { full ??= panel.style.height; panel.style.height = Math.round(h) + 'px'; place(); };
+    a.hide = () => { if (full) { panel.style.height = full; full = null; } w.leaveDone(); w.reopenPanel(); };   // closing empties it
+
+    panel.style.height ||= '694px';
+    d.addEventListener('dragover', () => { inner = performance.now(); });
+    // with only the drop area showing, Tab walks the page as usual (in the app it switches views)
+    w.addEventListener('keydown', (e) => { if (e.key === 'Tab' && bare()) e.stopImmediatePropagation(); }, true);
+    new MutationObserver(sync).observe(d.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    easeGrid(); sync(); dealt.then(() => { stage.classList.add('ready'); place(); });
+    requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('moves')));
+    setTimeout(() => say(null), 300);
+  }
+  new ResizeObserver(place).observe(stage);
+  panel.addEventListener('load', start);
+  if (panel.contentDocument?.readyState === 'complete' && panel.contentWindow.arena) start();
+</script>
+<script>
+  // Agentation feedback toolbar and live reload: only on a local server, so they never ship
+  if (['localhost', '127.0.0.1'].includes(location.hostname) && window.top === window) {
+    // off for now; uncomment to bring the toolbar back: const s = document.createElement('script'); s.src = '../../vendor/agentation.js'; s.dataset.endpoint = 'http://localhost:4747'; s.dataset.app = 'mac.are.na home (drop box)'; document.body.appendChild(s);
+    // document.querySelector('footer').style.right = '84px';   // room for the toolbar's button
+    const watched = [location.pathname.endsWith('/') ? location.pathname + 'index.html' : location.pathname, '../theme.js', '../app/index.html'];
+    const stamp = () => Promise.all(watched.map((f) => fetch(f, { method: 'HEAD', cache: 'no-store' }).then((r) => r.headers.get('last-modified') + r.headers.get('content-length')).catch(() => ''))).then((a) => a.join('|'));
+    let first; setInterval(async () => { const now = await stamp(); if (now.split('|').includes('')) return; first ??= now; if (now !== first) location.reload(); }, 1000);   // a request the server dropped isn't a change
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Folder button: what's inside</title><meta name="viewport" content="width=device-width">
+<!-- The download button opening as in index.html's D (leans open, turns towards the pointer), with nine things in it.
+     Every piece has its own spring, and is dealt a slightly different place each time. Nothing moves until it's pointed at. -->
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  body { background: #000; color: #fff; font: 14px/20px Arial, sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; padding: 40px; }
+  header { display: flex; gap: 24px; align-items: baseline; margin-bottom: 24px; } h1 { font-size: 17px; } header p, .v p { color: #8c8c8c; } label { margin-left: auto; cursor: pointer; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 24px; }
+  .v { border: 1px solid #2b2b2b; border-radius: 4px; padding: 20px; } .v h2 { font-size: 15px; }
+  .stage { height: 260px; display: grid; place-items: end center; padding-bottom: 36px; }
+
+  .get { position: relative; display: block; width: 304px; height: 82px; color: #0a0a0a; font-size: 17px; line-height: 22px; white-space: nowrap; cursor: pointer; perspective: 600px; perspective-origin: 50% -70px; user-select: none; }
+  .turn, .well { position: absolute; inset: 0; } .turn { transform-style: preserve-3d; }
+  .turn > * { position: absolute; display: block; }
+  .back { inset: 0; } .back svg { position: absolute; left: 0; top: 12px; width: 95px; height: 9px; fill: #a9a9a9; }
+  .back b { position: absolute; inset: 20px 0 0; border-radius: 0 4px 4px; background: linear-gradient(#a9a9a9 0, #a9a9a9 5px, #6e6e6e 34px); }
+  .turn > .well { inset: 0; clip-path: inset(-170px -90px 1px -90px); }   /* the paper goes down into the folder, never out of its foot */
+  .dark { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; background: linear-gradient(#0000, #0008 75%); opacity: 0; }
+  .front { left: 0; right: 0; bottom: 0; height: 56px; transform-origin: 50% 100%; display: flex !important; align-items: center; gap: 14px; padding: 0 20px 0 9px; border-radius: 4px; background: linear-gradient(#d6d6d6, #b3b3b3); box-shadow: inset 0 1px #f7f7f7, 0 -1px 3px #0003; font-weight: bold; text-shadow: 0 1px #fff9; backface-visibility: hidden; }
+  .front::before { content: ''; position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(#fff, #fff0 80%); opacity: var(--lit, 0); box-shadow: inset 0 2px #fff; }
+  .front > * { position: relative; }
+  .face { width: 40px; height: 40px; flex: none; } .face img { width: 100%; height: 100%; display: block; }
+  .face i, .face svg { position: absolute; top: 35.6%; } .face i { width: 1.5px; height: 4px; margin: -2px 0 0 -.75px; border-radius: 9px; background: #141414; } .face svg { width: 7.24px; height: 8.36px; margin: -4.18px 0 0 -3.62px; fill: #141414; }
+  .face .l { left: 27.7%; } .face .r { left: 68.4%; } .stars i, .face:not(.stars) svg { display: none; }
+  .say { flex: 1; display: grid; } .say span { grid-area: 1 / 1; } .say svg { width: 15px; height: 12.4px; margin: 0 3px 0 6px; } .dn { width: 16px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* what's inside: every piece hangs from its top edge, centred on the folder, and its foot stays down in it */
+  .it { position: absolute; left: 50%; top: 0; border-radius: 3px; color: #0a0a0a; box-shadow: 0 0 0 1px #0000001f, 0 1px 6px #0003; background: #f2f2f2; overflow: hidden; }
+  .it img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .it svg.k { width: 11px; height: 9px; margin-right: 1px; vertical-align: 0; fill: currentColor; }
+  .rows { font-size: 12px; line-height: 20px; padding-top: 3px; } .rows div { display: flex; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid #d6d6d6; }
+  .step { font-size: 12px; line-height: 22px; padding: 0 10px; display: flex; gap: 10px; } .step b { width: 7px; }
+  .next { font-size: 12px; line-height: 16px; padding: 5px 10px; } .next p { display: flex; justify-content: space-between; color: #0a0a0a; padding-bottom: 6px; } .next p span + span, .next li::before { color: #6b6b6b; }
+  .next svg.k { margin-left: 2px; }
+  .next ol { list-style: none; padding: 0; counter-reset: n; } .next li { line-height: 19px; display: flex; gap: 9px; counter-increment: n; } .next li::before { content: counter(n); }
+  .big { font-size: 20px; line-height: 24px; font-weight: bold; padding: 9px 12px; white-space: normal; letter-spacing: -.01em; }
+  .chan { font-size: 13px; line-height: 16px; padding: 7px 10px; background: #0b190b; color: #4fb94f; display: flex; gap: 8px; } .chan span + span { opacity: .75; }
+  .blk { font-size: 8px; line-height: 10px; padding: 6px; white-space: normal; } .blk.pic { padding: 0; } .blk.link { background: #1c1c1c; color: #e6e6e6; }
+  .tag { position: absolute; left: 6px; top: 6px; font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 2px; background: #000c; color: #fff; font-weight: bold; }
+  .doc { background: #fff repeating-linear-gradient(#0000 0 6px, #d6d6d6 6px 8px) 10px 30px / 76px 100px no-repeat; }
+  .play { position: absolute; left: 50%; top: 40px; width: 16px; height: 18px; margin-left: -6px; fill: #fff; }
+  .cut { position: absolute; left: 14%; top: 14px; box-shadow: 0 0 0 1px #fffd, 0 0 0 400px #0008; } .cut span { position: absolute; left: 100%; top: 100%; margin: 4px 0 0 4px; font-size: 10px; line-height: 11px; color: #fff; white-space: pre; }
+  .it.who { background: none; box-shadow: none; overflow: visible; } .who svg { position: absolute; top: 35.6%; width: 18.1%; height: 20.9%; margin: -10.45% 0 0 -9.05%; fill: #141414; }
+</style>
+<header><h1>Folder button: what's inside</h1><p>Point at one, or click it. Point again for new pictures and words.</p><label><input type="checkbox" id="slow"> Slow motion</label></header>
+<main></main>
+<script src="../../site/drop/wallpapers.js"></script>
+<script>
+const STAR = 'M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z';
+const K = '<svg class="k" viewBox="0 0 142 117"><path d="M71 0L142 71H107V117H36V71H0Z"/></svg>';
+const DIM = new Set('antarcticas-southern-lights australia big-sur-dark big-sur-night-grasses big-sur-night-succulents caribbean-sea catalina-dark catalina-rock china-night chroma-blue-dark chroma-red-dark dubai-night europe-night golden-gate-night grand-canyon-sunset greenland-coast grid-green-dark grid-magenta-dark hello-blue-dark hello-green-dark hello-orange-dark hello-purple-dark hello-red-dark iridescence-dark kelp-dark london-from-above london-thames los-angeles-night macos-dark middle-east monterey-graphic-dark new-york-from-above new-york-night new-zealand north-america-aurora peak-dark pro-black san-francisco-night san-franciscos-golden-gate-bridge scotland-coast sequoia-night sequoia-sunrise southern-europe-night tahoe-dark tahoe-night the-beach-dark the-cliffs-dark the-desert-dark the-lake-dark tree-dark valley-dark'.split(' '));   // too dark to see on black
+let deck = [];
+const pic = () => { if (!deck.length) deck = [...ART, ...PLACES].map((s) => s[1]).filter((s) => !DIM.has(s)).sort(() => Math.random() - .5); return `../../site/drop/media/mac/${deck.pop()}.webp`; };
+const img = () => '<img alt="" draggable="false" data-pic>';
+const rand = (a, b) => a + Math.random() * (b - a);
+// a piece: its class and markup, w × h, x (from the middle), up (how far its top clears the button's), tilt, late (s), far (how much it slides as the folder turns)
+const V = [
+  { name: '1 · Shortcuts', say: 'Instructions. The four things it does, and their keys.', items: [
+    { c: 'rows', w: 276, h: 130, up: 50, tilt: 0, html: [['Capture a region', 'A'], ['Record the screen', 'R'], ['Capture a window', 'E'], ['Choose files', 'N']].map(([a, k]) => `<div><span>${a}</span><span>${K}⌘${k}</span></div>`).join('') }] },
+  { name: '2 · How to install', say: 'Instructions. Three cards, one step on each, with the macOS block covered.', items: [
+    { c: 'step', w: 264, h: 130, up: 47, tilt: 0, late: .1, far: -5, html: '<b>1</b>Open it from your Downloads' },
+    { c: 'step', w: 274, h: 110, up: 24, tilt: 0, late: .05, far: -2, html: '<b>2</b>Drag it into Applications' },
+    { c: 'step', w: 284, h: 90, up: 1, tilt: 0, html: '<b>3</b>Blocked? Privacy &amp; Security › Open Anyway' }] },
+  { name: '3 · A line', say: 'Text. One sentence on the paper, a new one each time.', items: [
+    { c: 'big', w: 276, h: 130, up: 33, tilt: 1.6, html: '', lines: ['Anything on your Mac, into Are.na.', 'Your desktop is full of good things.', 'See it, keep it. It takes one second.', 'Screenshots deserve better than a folder.'] }] },
+  { name: '4 · Pictures', say: 'Images. Three Mac wallpapers fan out, different ones each time.', items: [
+    { w: 150, h: 112, x: -80, up: 30, tilt: -9, late: .06, far: -7, html: img() }, { w: 150, h: 112, x: 80, up: 30, tilt: 9, late: .1, far: -4, html: img() }, { w: 150, h: 112, up: 48, tilt: 1.5, far: 3, html: img() }] },
+  { name: '5 · A screenshot', say: 'Image, in action. A picture comes up and a piece of it gets captured.', items: [
+    { w: 250, h: 160, up: 66, tilt: 1, cut: true, html: img() + '<div class="cut"><span></span></div>' }] },
+  { name: '6 · A channel', say: 'Both. An Are.na channel with its blocks: a picture, some text, a link.', items: [
+    { c: 'chan', w: 284, h: 150, up: 60, tilt: 0, far: -4, html: '<span>Desktop</span><span>4</span>' },
+    { c: 'blk pic', w: 64, h: 90, x: -102, up: 28, tilt: -2, late: .05, html: img() }, { c: 'blk', w: 64, h: 90, x: -34, up: 28, tilt: 1, late: .09, html: 'Things you would lose on a desktop.' },
+    { c: 'blk pic', w: 64, h: 90, x: 34, up: 28, tilt: -1, late: .13, html: img() }, { c: 'blk link', w: 64, h: 90, x: 102, up: 28, tilt: 2, late: .17, html: 'are.na/ developers ↗' }] },
+  { name: '7 · Files', say: 'What it takes: a picture, a document and a recording jump out.', items: [
+    { w: 96, h: 110, x: -88, up: 38, tilt: -7, late: .08, far: -6, html: img() + '<span class="tag">.jpg</span>' }, { c: 'doc', w: 96, h: 124, up: 54, tilt: 2, late: .02, html: '<span class="tag">.pdf</span>' },
+    { w: 96, h: 110, x: 88, up: 36, tilt: 6, late: .14, far: 5, html: img() + '<span class="tag">.mov</span><svg class="play" viewBox="0 0 16 18"><path d="M1 1l14 8-14 8z"/></svg>' }] },
+  { name: '8 · Someone in there', say: 'A big Finder face peeks over the edge and watches the pointer.', items: [
+    { c: 'who', w: 150, h: 150, up: 46, tilt: 0, far: 14, html: `<img src="../download/finder-blank.png" alt="" draggable="false"><svg style="left:27.7%" viewBox="0 0 77 89"><path d="${STAR}"/></svg><svg style="left:68.4%" viewBox="0 0 77 89"><path d="${STAR}"/></svg>` }] },
+  { name: '9 · What to do next', say: 'Text. The same mac.are.na sheet, with the next steps under it. Clicking shuts it.', same: true, items: [
+    { c: 'next', w: 280, h: 150, up: 57, tilt: 1.2, html: `<p><span>mac.are.na</span><span>v1.0.1</span></p><ol><li>Open the download</li><li>Drag to Applications</li><li><span>Start with ${K}⌘A</span></li></ol>` }] },
+];
+const eye = (c) => `<i class="${c}"></i><svg class="${c}" viewBox="0 0 77 89"><path d="${STAR}"/></svg>`;
+const all = V.map((v) => {
+  const box = document.createElement('section'); box.className = 'v';
+  box.innerHTML = `<h2>${v.name}</h2><p>${v.say}</p><div class="stage"><div class="get" role="button" tabindex="0"><div class="turn">
+    <span class="back"><svg viewBox="0 0 95 9"><path d="M0 9V5Q0 0 5 0H82Q87 0 90 3L95 8V9Z"/></svg><b></b></span>
+    <span class="well">${v.items.map((it) => `<div class="it ${it.c || ''}" style="width:${it.w}px;height:${it.h}px;margin-left:${-it.w / 2}px">${it.html}</div>`).join('')}<span class="dark"></span></span>
+    <span class="front"><span class="face"><img src="../download/finder-blank.png" alt="" draggable="false">${eye('l')}${eye('r')}</span><span class="say"><span class="first">Download for Mac</span><span class="then">Start with<svg viewBox="0 0 142 117"><path d="M71 0L142 71H107V117H36V71H0Z" fill="currentColor"/></svg>⌘A</span></span><svg class="dn" viewBox="0 0 16 20"><path d="M8 1.5v16M2.5 12 8 17.5 13.5 12"/></svg></span>
+  </div></div></div>`;
+  document.querySelector('main').append(box);
+  if (v.same) { box.querySelector('.then').textContent = 'Download for Mac'; }   // the front never changes: the sheet has the shortcut
+  const el = box.querySelector('.get'), els = [...el.querySelectorAll('.it')];
+  const a = { v, el, o: 0, ov: 0, r: 0, rv: 0, its: v.items.map((it, i) => ({ it, el: els[i], p: 0, pv: 0, dx: 0, dt: 0 })), s: 'rest', since: 1, x: 0, turnNo: 0 };
+  const next = () => {   // new pictures and words, ready for the next time it opens
+    el.querySelectorAll('[data-pic]').forEach((n) => { n.src = pic(); });
+    for (const q of a.its) if (q.it.lines) q.el.textContent = q.it.lines[a.turnNo % q.it.lines.length];
+    a.turnNo++;
+  };
+  next();
+  const to = (s) => { a.s = s; a.since = 0; };
+  el.onpointerenter = () => { for (const q of a.its) { q.dx = rand(-3, 3); q.dt = q.it.c === 'rows' || q.it.c === 'next' || q.it.c === 'step' ? rand(-.6, .6) : rand(-2, 2); } to('over'); };
+  el.onpointerleave = () => { to('rest'); clearTimeout(a.n); a.n = setTimeout(() => { if (a.s === 'rest') next(); }, 500); };
+  el.onpointermove = (e) => { const r = el.getBoundingClientRect(); a.x = Math.max(-1, Math.min(1, (e.clientX - r.x) / r.width * 2 - 1)); };
+  el.onpointerdown = () => to('down'); el.onpointerup = () => { if (a.s === 'down') to('done'); };
+  return a;
+});
+function step(a, dt) {
+  a.since += dt; if (a.s === 'done' && a.since > 1.8) { a.s = 'over'; a.since = 0; }
+  const open = a.s === 'over' ? 1 : a.s === 'down' || (a.s === 'done' && a.since < .12) ? 1.12 : 0;
+  const spring = (q, p, v, to, k, c) => { q[v] += (k * (to - q[p]) - c * q[v]) * dt; q[p] += q[v] * dt; };
+  spring(a, 'o', 'ov', open, open ? 190 : 285, open ? 24 : 31); if (a.o < 0) { a.o = 0; a.ov *= -.25; }
+  spring(a, 'r', 'rv', a.s === 'over' ? a.x : 0, 120, 20);
+  for (const q of a.its) {
+    const out = a.s === 'over' && a.since > .05 + (q.it.late || 0), fall = a.s === 'down' || a.s === 'done';
+    spring(q, 'p', 'pv', out ? 1 : fall ? -.05 : 0, fall ? 420 : 200, fall ? 38 : a.s === 'rest' ? 28 : 17);
+  }
+}
+function draw(a) {
+  const $ = (c) => a.el.querySelector(c), o = a.o, live = a.s !== 'rest', done = a.s === 'done';
+  $('.turn').style.transform = `rotateY(${13 * a.r}deg)`; $('.back').style.transform = 'translateZ(-9px)'; $('.well').style.transform = 'translateZ(-5px)';
+  for (const q of a.its) {
+    const p = Math.max(0, q.p), sink = Math.max(0, -q.p) * 100;
+    q.el.style.transform = `translate(${((q.it.x || 0) + q.dx) * p + (q.it.x || 0) * .72 * (1 - p) + (q.it.far || 0) * a.r}px, ${23 + sink - q.p * (23 + q.it.up) * (q.p > 0)}px) rotate(${(q.it.tilt + q.dt) * p}deg)`;
+    if (q.it.cut) {   // once it's up, the capture is drawn over it
+      const t = a.s === 'over' ? Math.max(0, Math.min(1, (a.since - .55) / .7)) : 0, e = t * t * (3 - 2 * t), c = q.el.querySelector('.cut'), W = 150 * e, HH = 52 * e;
+      c.style.cssText = `width:${W}px;height:${HH}px;opacity:${+(t > 0)}`; c.firstChild.textContent = `${Math.round(W * 4)}\n${Math.round(HH * 4)}`;
+    }
+    if (q.it.c === 'who') q.el.querySelectorAll('svg').forEach((n) => { n.style.transform = `translate(${a.r * 7}px, 0)`; });
+  }
+  $('.dark').style.opacity = Math.min(1, o); $('.front').style.transform = `rotateX(${-28 * o}deg)`; $('.front').style.setProperty('--lit', Math.min(.6, o * .4));
+  $('.face').classList.toggle('stars', live); $('.first').style.opacity = +!done; $('.then').style.opacity = +done; $('.dn').style.opacity = +(!done || !!a.v.same); $('.dn').style.transform = `translateY(${3 * Math.min(1, o)}px)`;
+}
+const H = 1 / 240; let then = performance.now(), rest = 0;
+(function tick(now) {
+  rest += Math.min(.05, Math.max(0, (now - then) / 1000)) * (document.getElementById('slow').checked ? .25 : 1); then = now;
+  for (; rest >= H; rest -= H) all.forEach((a) => step(a, H));
+  all.forEach(draw); requestAnimationFrame(tick);
+})(then);
+</script>
+</html>

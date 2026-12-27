@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Folder button: ways to open</title><meta name="viewport" content="width=device-width">
+<!-- The drop page's download button (../../site/drop/), opening forward in 3D four ways. Point at one or click it; nothing moves by itself.
+     pose(i, t) freezes them at a moment: that's how the strips in Paper were taken. -->
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  body { background: #000; color: #fff; font: 14px/20px Arial, sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh; padding: 40px; }
+  header { display: flex; gap: 24px; align-items: baseline; margin-bottom: 24px; } h1 { font-size: 17px; } header p, .v p { color: #8c8c8c; } label { margin-left: auto; cursor: pointer; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px; }
+  .v { border: 1px solid #2b2b2b; border-radius: 4px; padding: 20px; } .v h2 { font-size: 15px; }
+  .stage { height: 210px; display: grid; place-items: center; padding-top: 30px; }
+
+  .get { position: relative; display: block; width: 304px; height: 82px; color: #0a0a0a; font-size: 17px; line-height: 22px; white-space: nowrap; cursor: pointer; perspective: 600px; perspective-origin: 50% -70px; user-select: none; }
+  .turn, .well { position: absolute; inset: 0; } .turn { transform-style: preserve-3d; }
+  .turn > * { position: absolute; display: block; }
+  .back { inset: 0; } .back svg { position: absolute; left: 0; top: 12px; width: 95px; height: 9px; fill: #a9a9a9; }
+  .back b { position: absolute; inset: 20px 0 0; border-radius: 0 4px 4px; background: linear-gradient(#a9a9a9 0, #a9a9a9 5px, #6e6e6e 34px); }
+  .turn > .well { inset: 0; clip-path: inset(-80px -30px 1px -30px); }   /* the paper goes down into the folder, never out of its foot */
+  .sheet { position: absolute; left: 12px; right: 12px; top: 0; height: 100px; padding: 5px 10px; border-radius: 3px; background: #f2f2f2; font-size: 12px; line-height: 16px; display: flex; justify-content: space-between; }
+  .sheet span + span { color: #6b6b6b; }
+  .dark { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; background: linear-gradient(#0000, #0008 75%); opacity: 0; }
+  .front { left: 0; right: 0; bottom: 0; height: 56px; transform-origin: 50% 100%; display: flex !important; align-items: center; gap: 14px; padding: 0 20px 0 9px; border-radius: 4px; background: linear-gradient(#d6d6d6, #b3b3b3); box-shadow: inset 0 1px #f7f7f7, 0 -1px 3px #0003; font-weight: bold; text-shadow: 0 1px #fff9; backface-visibility: hidden; }
+  .front::before { content: ''; position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(#fff, #fff0 80%); opacity: var(--lit, 0); box-shadow: inset 0 2px #fff; }
+  .front > * { position: relative; }
+  .face { width: 40px; height: 40px; flex: none; } .face img { width: 100%; height: 100%; display: block; }
+  .face i, .face svg { position: absolute; top: 35.6%; } .face i { width: 1.5px; height: 4px; margin: -2px 0 0 -.75px; border-radius: 9px; background: #141414; } .face svg { width: 7.24px; height: 8.36px; margin: -4.18px 0 0 -3.62px; fill: #141414; }
+  .face .l { left: 27.7%; } .face .r { left: 68.4%; } .stars i, .face:not(.stars) svg { display: none; }
+  .say { flex: 1; display: grid; } .say span { grid-area: 1 / 1; } .say svg { width: 15px; height: 12.4px; margin: 0 3px 0 6px; } .dn { width: 16px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<header><h1>Folder button: ways to open</h1><p>Point at one, or click it. Next: <a href="inside.html" style="color:#fff">what's inside</a></p><label><input type="checkbox" id="slow"> Slow motion</label></header>
+<main></main>
+<script>
+const STAR = 'M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z';
+// open: how far the front leans (degrees). k, c: its spring (stiffer, looser). up: how far the paper comes out. late: how long the paper waits (s). lean: the back's own tilt
+const V = [
+  { name: 'A · Lean', say: 'The front tips forward a little and settles. No bounce.', open: 26, k: 190, c: 27, pk: 170, pc: 24, up: 4, late: .05, tilt: -1.4, lean: 0 },
+  { name: 'B · Wide open', say: 'It opens right up, so you see inside, and the paper stands out of it.', open: 40, k: 120, c: 21, pk: 110, pc: 18, up: 13, late: .12, tilt: 1.8, lean: 7 },
+  { name: 'C · Swing', say: 'The front drops open and rocks before it settles. The paper jumps after it.', open: 34, k: 230, c: 11, pk: 240, pc: 13, up: 8, late: .1, tilt: -2.4, lean: 0 },
+  { name: 'D · Follows you', say: 'It leans open, and the whole folder turns towards the pointer.', open: 28, k: 190, c: 24, pk: 170, pc: 20, up: 6, late: .05, tilt: 1.2, lean: 0, turn: 13 },
+];
+// the run the strips were taken from: rest, pointed at, pressed, shut
+const AT = [['rest', 0], ['over', .7], ['down', 2.7], ['done', 2.95], ['rest', 4.7]], LOOP = 5.6;
+const demo = (t) => { const m = t % LOOP; let s = 'rest', from = 0; for (const [n, a] of AT) if (m >= a) { s = n; from = a; } return { s, since: m - from, x: s === 'over' ? Math.sin((m - .7) * 3.1) : 0 }; };
+const fresh = () => ({ o: 0, ov: 0, p: 0, pv: 0, r: 0, rv: 0 });
+function step(v, q, { s, since, x }, dt) {
+  // paper: 0 tucked in, 1 out, -.2 dropped inside. The front waits for it to fall before it shuts
+  const O = s === 'over' ? 1 : s === 'down' ? 1.12 : s === 'done' && since < .1 ? 1.12 : 0, P = s === 'over' ? (since > v.late ? 1 : 0) : s === 'rest' ? 0 : -.2;
+  const spring = (a, b, to, k, c) => { q[b] += (k * (to - q[a]) - c * q[b]) * dt; q[a] += q[b] * dt; };
+  spring('o', 'ov', O, O ? v.k : v.k * 1.5, O ? v.c : v.c * 1.3); spring('p', 'pv', P, P === -.2 ? 420 : v.pk, P === -.2 ? 38 : v.pc); spring('r', 'rv', s === 'over' ? x : 0, 120, 20);
+  if (q.o < 0) { q.o = 0; q.ov *= -.25; }   // shut is shut: it taps the back and rebounds
+}
+function draw(el, v, q, s) {
+  const $ = (c) => el.querySelector(c), o = q.o, out = Math.max(0, q.p);
+  $('.turn').style.transform = `rotateY(${(v.turn || 0) * q.r}deg)`;
+  $('.back').style.transform = `translateZ(${v.turn ? -9 : 0}px) rotateX(${v.lean * o}deg)`; $('.back').style.transformOrigin = '50% 100%';
+  $('.well').style.transform = v.turn ? 'translateZ(-5px)' : '';
+  $('.sheet').style.transform = `translateY(${23 - q.p * (23 + v.up)}px) rotate(${v.tilt * out}deg)`;
+  $('.dark').style.opacity = Math.min(1, o);
+  $('.front').style.transform = `rotateX(${-v.open * o}deg)`; $('.front').style.setProperty('--lit', Math.min(.6, o * v.open / 70));
+  $('.face').classList.toggle('stars', s !== 'rest'); const done = s === 'done';
+  $('.first').style.opacity = +!done; $('.then').style.opacity = +done; $('.dn').style.opacity = +!done; $('.dn').style.transform = `translateY(${3 * out}px)`;
+}
+const eye = (c) => `<i class="${c}"></i><svg class="${c}" viewBox="0 0 77 89"><path d="${STAR}"/></svg>`;
+const all = V.map((v) => {
+  const box = document.createElement('section'); box.className = 'v';
+  box.innerHTML = `<h2>${v.name}</h2><p>${v.say}</p><div class="stage"><div class="get" role="button" tabindex="0"><div class="turn">
+    <span class="back"><svg viewBox="0 0 95 9"><path d="M0 9V5Q0 0 5 0H82Q87 0 90 3L95 8V9Z"/></svg><b></b></span>
+    <span class="well"><span class="sheet"><span>mac.are.na</span><span>v1.0.1</span></span><span class="dark"></span></span>
+    <span class="front"><span class="face"><img src="../download/finder-blank.png" alt="" draggable="false">${eye('l')}${eye('r')}</span><span class="say"><span class="first">Download for Mac</span><span class="then">Start with<svg viewBox="0 0 142 117"><path d="M71 0L142 71H107V117H36V71H0Z" fill="currentColor"/></svg>⌘A</span></span><svg class="dn" viewBox="0 0 16 20"><path d="M8 1.5v16M2.5 12 8 17.5 13.5 12"/></svg></span>
+  </div></div></div>`;
+  document.querySelector('main').append(box);
+  const el = box.querySelector('.get'), a = { v, el, q: fresh(), mine: null };
+  const to = (s) => { a.mine = { s, since: 0, x: a.mine?.x || 0 }; };
+  el.onpointerenter = () => to('over'); el.onpointerleave = () => { a.mine = null; };
+  el.onpointermove = (e) => { const r = el.getBoundingClientRect(); if (a.mine) a.mine.x = Math.max(-1, Math.min(1, (e.clientX - r.x) / r.width * 2 - 1)); };
+  el.onpointerdown = () => to('down'); el.onpointerup = () => { if (a.mine) to('done'); };
+  return a;
+});
+const H = 1 / 240;
+let frozen = false, then = performance.now(), rest = 0;
+function tick(now) {
+  if (frozen) return; rest += Math.min(.05, (now - then) / 1000) * (document.getElementById('slow').checked ? .25 : 1); then = now;
+  for (; rest >= H; rest -= H) for (const a of all) {
+    if (a.mine) { a.mine.since += H; if (a.mine.s === 'done' && a.mine.since > 1.8) a.mine = { ...a.mine, s: 'over', since: 0 }; }
+    a.now = a.mine || { s: 'rest', since: 1, x: 0 }; step(a.v, a.q, a.now, H);
+  }
+  for (const a of all) if (a.now) draw(a.el, a.v, a.q, a.now.s);
+  requestAnimationFrame(tick);
+}
+window.pose = (i, t) => { frozen = true; const a = all[i], q = fresh(); let d = demo(0); for (let n = 0; n * H < t; n++) { d = demo(n * H); step(a.v, q, d, H); } draw(a.el, a.v, q, d.s); return { open: +q.o.toFixed(2), paper: +q.p.toFixed(2) }; };
+requestAnimationFrame(tick);
+</script>
+</html>

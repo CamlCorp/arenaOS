@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mac.are.na · Are.na, in your menu bar</title>
 <meta name="description" content="Screenshot, record or drop anything, and connect it to an Are.na channel without leaving what you're doing.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon.png" sizes="32x32">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.svg?v=silver2" type="image/svg+xml">
+<link rel="icon" href="favicon.png?v=silver2" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=silver2">
 <style>
   /* Half superlogical.com/rex (rounded panes on paper, pill nav, bright-then-muted headlines, little app mocks),
      half are.na (lettered list, flat Arial buttons, the block grid with search, the framed window with steps).
@@ -226,6 +226,7 @@
     .blocks { min-height: 520px; }
   }
 </style>
+<script src="theme.js?v=2"></script>
 </head>
 <body>
 
@@ -234,7 +235,7 @@
   <!-- 1 · hero -->
   <div class="grid hero">
     <div class="pane intro">
-      <img class="appicon" src="icon.png" alt="mac.are.na app icon: a sky-blue folder with the Are.na mark">
+      <img class="appicon" src="icon.png?v=silver2" alt="mac.are.na app icon: a silver folder with the Are.na mark in black">
       <p class="is">mac.are.na is</p>
       <ol class="abc" id="abc">
         <li data-l="a">A menu bar app for saving anything to Are.na</li>
@@ -257,7 +258,7 @@
       <div class="file" style="left:5%;top:340px" draggable="true" data-src="recording.gif"><div class="th"><img src="recording.gif" alt="" draggable="false"></div><span>Screen Recording.gif</span></div>
       <div class="file" style="left:5%;top:465px" draggable="true" data-src="art.jpg"><div class="th"><img src="art.jpg" alt="" draggable="false"></div><span>poster.jpg</span></div>
       <div class="dock" aria-hidden="true">
-        <i class="on" data-name="Finder"><img src="ui/finder.png" alt=""></i><i data-name="Safari"><img src="ui/safari.png" alt=""></i><i data-name="Messages"><img src="ui/messages.png" alt=""></i><i data-name="Notes"><img src="ui/notes.png" alt=""></i><i data-name="System Settings"><img src="ui/settings.png" alt=""></i><i class="on" data-name="mac.are.na"><img src="icon.png" alt=""></i><hr><i data-name="Trash"><img src="ui/trash.png" alt=""></i>
+        <i class="on" data-name="Finder"><img src="ui/finder.png" alt=""></i><i data-name="Safari"><img src="ui/safari.png" alt=""></i><i data-name="Messages"><img src="ui/messages.png" alt=""></i><i data-name="Notes"><img src="ui/notes.png" alt=""></i><i data-name="System Settings"><img src="ui/settings.png" alt=""></i><i class="on" data-name="mac.are.na"><img src="icon.png?v=silver2" alt=""></i><hr><i data-name="Trash"><img src="ui/trash.png" alt=""></i>
       </div>
       <div class="ql"><div><p></p><img alt=""></div></div>
       <iframe class="real" src="app/index.html" title="The mac.are.na panel, running with sample channels"></iframe>
@@ -344,7 +345,7 @@
   </div>
   <div class="grid dl">
     <div class="pane">
-      <div class="art"><img src="icon.png" alt=""></div>
+      <div class="art"><img src="icon.png?v=silver2" alt=""></div>
       <h3>macOS</h3>
       <p class="req">A menu bar app for Mac</p>
       <a class="go" href="#download">Download ↓</a>
@@ -466,7 +467,7 @@
 <script>
   // Agentation feedback toolbar (agentation/mount.jsx): only on a local server, so it never ships with the site
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {
-    const s = document.createElement('script'); s.src = '../vendor/agentation.js'; s.dataset.app = 'mac.are.na site'; document.body.appendChild(s);
+    // off for now; uncomment to bring the toolbar back: const s = document.createElement('script'); s.src = '../vendor/agentation.js'; s.dataset.endpoint = 'http://localhost:4747'; s.dataset.app = 'mac.are.na site'; document.body.appendChild(s);
   }
   // Live reload while working locally: reload when this page (or anything it loads) changes on disk.
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {

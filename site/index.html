@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mac.are.na · Are.na, in your menu bar</title>
 <meta name="description" content="Screenshot, record or drop anything, and connect it to an Are.na channel without leaving what you're doing.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon.png" sizes="32x32">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.svg?v=silver2" type="image/svg+xml">
+<link rel="icon" href="favicon.png?v=silver2" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=silver2">
 <style>
   /* Half superlogical.com/rex (rounded panes on paper, pill nav, bright-then-muted headlines, little app mocks),
      half are.na (lettered list, flat Arial buttons, the block grid with search, the framed window with steps).
@@ -143,7 +143,7 @@
   /* same color-scheme as peek.html declares, or the browser paints the frame opaque */
   .scr .card { right: -8px; bottom: -8px; width: 324px; height: 200px; z-index: 25; color-scheme: light dark; }
   .scr .picker { inset: 0; width: 100%; height: 100%; z-index: 40; }
-  .scr .bar { width: 178px; height: 32px; z-index: 42; }
+  .scr .bar { z-index: 42; }
   .scr .outline { position: absolute; z-index: 41; border: 1px solid #00000073; border-radius: 5px; box-shadow: 0 0 0 9999px #0000004d; pointer-events: none; }
   .scr .outline::after { content: ''; position: absolute; inset: 0; border: 1px solid #fff; border-radius: 4px; }
   /* macOS's own screenshot tool (⇧⌘A and ⇧⌘E hand off to it): the grey selection with its size, the blue window highlight */
@@ -249,6 +249,7 @@
     .desk .mac { aspect-ratio: 955 / 900; }
   }
 </style>
+<script src="theme.js?v=2"></script>
 </head>
 <body>
 
@@ -258,7 +259,7 @@
   <!-- 1 · hero -->
   <div class="grid hero">
     <div class="pane intro">
-      <img class="appicon" src="icon.png" alt="mac.are.na app icon: a sky-blue folder with the Are.na mark">
+      <img class="appicon" src="icon.png?v=silver2" alt="mac.are.na app icon: a silver folder with the Are.na mark in black">
       <p class="is">mac.are.na is</p>
       <ol class="abc" id="abc">
         <li data-l="a">A menu bar app for saving anything to Are.na</li>
@@ -325,7 +326,7 @@
   </div>
   <div class="grid dl">
     <div class="pane">
-      <div class="art"><img src="icon.png" alt=""></div>
+      <div class="art"><img src="icon.png?v=silver2" alt=""></div>
       <h3>macOS</h3>
       <p class="req">A menu bar app for Mac · <a href="https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-x64.dmg">Intel</a></p>
       <a class="go" href="https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-arm64.dmg">Download<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v10M3.5 7.5 8 12l4.5-4.5"/></svg></a>
@@ -346,8 +347,8 @@
 </main>
 
 <footer>
-  <span style="display:flex;align-items:center;gap:12px"><img class="ficon" src="icon-grey-128.png" alt="" width="28" height="28">mac.are.na © 2026</span>
-  <nav><a href="https://www.are.na/">Are.na</a><a href="https://www.are.na/developers">API</a><a href="#download">Download</a></nav>
+  <span style="display:flex;align-items:center;gap:12px"><img class="ficon" src="icon-grey-128.png?v=silver2" alt="" width="28" height="28">mac.are.na © 2026</span>
+  <nav><a href="https://www.are.na/">Are.na</a><a href="https://www.are.na/developers">API</a><a href="#download">Download</a><button type="button" data-theme-toggle>Theme: System</button></nav>
 </footer>
 
 <script>
@@ -461,18 +462,21 @@
     async record(S) {
       S.kind('arrow'); S.place(800, 610); await sleep(400);
       await S.keys();
-      const pick = await S.frame('picker', 'app/region.html');
+      const pick = await S.frame('picker', 'app/region.html?v=2');
       S.kind('cross'); await S.move(230, 150, 700); await sleep(500);
-      const w = pick.contentWindow, ev = (t, x, y) => w.dispatchEvent(new MouseEvent(t, { clientX: x, clientY: y, button: 0, bubbles: true }));
+      const w = pick.contentWindow, ev = (t, x, y) => w.document.body.dispatchEvent(new MouseEvent(t, { clientX: x, clientY: y, button: 0, bubbles: true }));
       const done = new Promise((ok) => pick.addEventListener('region-done', (e) => ok(e.detail), { once: true }));
       ev('mousedown', S.x, S.y);
       await S.move(590, 560, 1200, (x, y) => ev('mousemove', x, y));
       ev('mouseup', S.x, S.y);
-      const r = await done; pick.remove();
+      const go = pick.contentDocument.getElementById('go'), g = S.at(pick, go);   // the bar under the frame: Record
+      await sleep(250); S.kind('arrow'); await S.move(g.x, g.y, 500); await sleep(200); go.click();
+      const r = await done;
+      const bar = await S.frame('bar', 'app/recbar.html?v=2');
+      Object.assign(bar.style, { left: r.bar.x + 'px', top: r.bar.y + 'px', width: r.bar.width + 'px', height: r.bar.height + 'px' });
+      pick.remove();   // the Stop bar is over the picker's by now
       const box = S.add('<div class="outline"></div>');
       Object.assign(box.style, { left: r.x - 3 + 'px', top: r.y - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' });
-      const bar = await S.frame('bar', 'app/recbar.html');
-      Object.assign(bar.style, { left: r.x + r.width / 2 - 89 + 'px', top: r.y + r.height + 10 + 'px' });
       S.kind('arrow'); await S.move(700, 660, 700); await sleep(2600);
       const stop = bar.contentDocument.getElementById('stop'), p = S.at(bar, stop);
       await S.move(p.x, p.y, 700); await sleep(250); stop.click();
@@ -549,7 +553,7 @@
 <script>
   // Agentation feedback toolbar (agentation/mount.jsx): only on a local server, so it never ships with the site
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {
-    const s = document.createElement('script'); s.src = '../vendor/agentation.js'; s.dataset.app = 'mac.are.na site'; document.body.appendChild(s);
+    // off for now; uncomment to bring the toolbar back: const s = document.createElement('script'); s.src = '../vendor/agentation.js'; s.dataset.endpoint = 'http://localhost:4747'; s.dataset.app = 'mac.are.na site'; document.body.appendChild(s);
   }
   // Live reload while working locally: reload when this page (or anything it loads) changes on disk.
   if (['localhost', '127.0.0.1'].includes(location.hostname)) {

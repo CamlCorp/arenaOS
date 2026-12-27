@@ -404,7 +404,7 @@ Promise.all([document.fonts.ready]).then(render);
 <script>
   // Agentation feedback toolbar (not in ?record, so it stays out of the video)
   if (!new URLSearchParams(location.search).has('record')) {
-    const s = document.createElement('script'); s.src = '../vendor/agentation.js'; s.dataset.app = 'Sign-in success lab'; document.body.appendChild(s);
+    // off for now; uncomment to bring the toolbar back: const s = document.createElement('script'); s.src = '../vendor/agentation.js'; s.dataset.app = 'Sign-in success lab'; document.body.appendChild(s);
   }
 </script>
 </html>

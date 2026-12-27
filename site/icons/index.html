@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mac.are.na · App icon directions</title>
-<link rel="icon" href="../favicon.svg" type="image/svg+xml">
-<link rel="icon" href="../favicon.png" sizes="32x32">
-<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="icon" href="../favicon.svg?v=silver2" type="image/svg+xml">
+<link rel="icon" href="../favicon.png?v=silver2" sizes="32x32">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png?v=silver2">
 <style>
   /* Same system as the landing page: rounded panes, 6px apart, on paper. Arial. Follows light/dark. */
   :root {
@@ -87,11 +87,12 @@
   .pill.on { background: var(--pill); color: var(--pill-fg); }
   .pill:hover { filter: brightness(1.12); }
 </style>
+<script src="../theme.js?v=2"></script>
 </head>
 <body>
 
 <header class="top">
-  <a class="name" href="../"><img src="../icon.png" alt="">mac.are.na</a>
+  <a class="name" href="../"><img src="../icon.png?v=silver2" alt="">mac.are.na</a>
   <a href="../#how">How it works</a>
   <a href="../#download">Download</a>
 </header>
@@ -659,7 +660,7 @@ const ICONS = [
     })),
   },
   {
-    name: 'Folder body, sky', group: 8, note: 'The app icon. The Folder, sky folder grown to fill the whole square, white above the tab.',
+    name: 'Folder body, sky', group: 8, note: 'The Folder, sky folder grown to fill the whole square, white above the tab.',
     svg: () => icon(id => ({
       // the "Folder, sky" folder itself, grown until it fills the square, on white
       defs: `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ebeef2"/></linearGradient>` + bwDefs(id, SKY),
@@ -686,9 +687,21 @@ const ICONS = [
   { name: 'Folder body, pink', group: 8, note: 'The folder body in the pink accent.', svg: () => icon(id => folderBody(id, FB.pink)) },
   { name: 'Folder body, orange', group: 8, note: 'The folder body in the orange accent.', svg: () => icon(id => folderBody(id, FB.orange)) },
   { name: 'Folder body, green', group: 8, note: 'The folder body in the green accent.', svg: () => icon(id => folderBody(id, FB.green)) },
+  { name: 'Folder body, white', group: 8, note: 'All white: a pale grey tab, a white front, the mark in black.', svg: () => icon(id => folderBody(id, FB.white)) },
+  { name: 'Folder body, silver', group: 8, note: 'The app icon. The Folder body, sky drawing in light greys, with the mark in deep black.',
+    svg: () => icon(id => ({
+      defs: `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#e4e4e4"/></linearGradient>` + bwDefs(id, SILVER),
+      body: `<path d="${BODY}" fill="url(#${id}g)" filter="url(#${id}sh)"/>
+             <g clip-path="url(#${id}clip)">${folderBW(id, SILVER, 1.14, 570)}</g>
+             <path d="${BODY}" fill="none" stroke="#000" stroke-opacity=".08" stroke-width="2"/>`,
+    })) },
+  { name: 'Folder body, graphite', group: 8, note: 'Mid to dark greys, the mark pressed in near-black.', svg: () => icon(id => folderBody(id, FB.graphite)) },
+  { name: 'Folder body, black', group: 8, note: 'All black, the tab a shade lighter, the mark in white.', svg: () => icon(id => folderBody(id, FB.black)) },
+  { name: 'Folder body, black & white', group: 8, note: 'White above the tab, a black folder front, the mark in white.', svg: () => icon(id => folderBody(id, FB.bw)) },
 ];
 
 const SKY = { back: '#4ea8e6', sheet: '#fff', front: ['#a8dcfb', '#6bbef2'], edge: '#d4efff', mark: '#2b78bd', emboss: '#e6f6ff' };
+const SILVER = { back: '#a9a9a9', sheet: '#f2f2f2', front: ['#d6d6d6', '#b3b3b3'], edge: '#f7f7f7', mark: '#0a0a0a', emboss: '#fff' };
 // the folder-body icon in a colour: back, tab, front, and the pressed-in mark
 const FB = {
   blue:   { back: ['#ffffff', '#f1f4f8'], tab: '#5db3f2', sheet: '#e3f1fc', front: ['#a3dcfc', '#5bb6f1'], mark: '#1f6db5', hi: '#e6f6ff' },
@@ -696,6 +709,11 @@ const FB = {
   pink:   { back: ['#f06fa5', '#cf3a77'], tab: '#f58fb9', front: ['#ffc6dc', '#f799bf'], mark: '#b8346b', hi: '#fff0f6' },
   orange: { back: ['#f99a3d', '#e06a14'], tab: '#fbb063', front: ['#ffd9ad', '#fdb36b'], mark: '#c35d12', hi: '#fff6ea' },
   green:  { back: ['#4fc767', '#26a043'], tab: '#72d686', front: ['#c3f0c9', '#86dc95'], mark: '#228a3b', hi: '#f0fff2' },
+  // white, black and the greys between
+  white:    { back: ['#ffffff', '#f2f2f2'], tab: '#d9d9d9', sheet: '#f7f7f7', front: ['#ffffff', '#e9e9e9'], mark: '#1a1a1a', hi: '#ffffff' },
+  graphite: { back: ['#5c5c5c', '#3a3a3a'], tab: '#7a7a7a', sheet: '#d0d0d0', front: ['#8e8e8e', '#666666'], mark: '#1e1e1e', hi: '#a8a8a8' },
+  black:    { back: ['#2a2a2a', '#0d0d0d'], tab: '#3d3d3d', sheet: '#5a5a5a', front: ['#262626', '#111111'], mark: '#f2f2f2', hi: '#000000' },
+  bw:       { back: ['#ffffff', '#f1f1f1'], tab: '#1a1a1a', sheet: '#ffffff', front: ['#2b2b2b', '#0e0e0e'], mark: '#ffffff', hi: '#000000' },
 };
 function folderBody(id, c) {
   return {

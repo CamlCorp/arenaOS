@@ -2,7 +2,9 @@
 
 A menu bar app for Mac that captures anything on screen straight into your Are.na channels, plus its marketing site.
 
-**Site preview:** https://camlcorp.github.io/mac.are.na/site/
+**Site:** https://camlcorp.github.io/mac.are.na/site/drop/
+
+<a href="https://camlcorp.github.io/mac.are.na/site/drop/"><picture><source media="(prefers-color-scheme: dark)" srcset="site/drop/readme/dark.png"><img src="site/drop/readme/light.png" alt="The mac.are.na site: files, a screenshot and a recording around a box that says Drag anything in"></picture></a>
 
 ## Download
 
@@ -33,5 +35,5 @@ npm run dist       # build the downloads into dist/
 
 - `main.js`, `api.js`, `*-preload.js`, `*.html`: the Electron app
 - `finder/`: Finder Sync extension and quick action
-- `site/`: the website (`site/index.html`); `site/app/` holds the app screens the site plays
+- `site/`: the website (`site/drop/`; the earlier one is `site/index.html`); `site/app/` holds the app screens the site plays
 - `design/`: lab page and scripts that record the site's demo videos
