@@ -10,7 +10,8 @@
     "postinstall": "node brand.js",
     "agentation": "npm install --no-save --ignore-scripts agentation@3 react@19 react-dom@19 esbuild@0.28 && esbuild agentation/mount.jsx --bundle --minify --format=iife --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=vendor/agentation.js",
     "site": "node site/make-panel.js",
-    "dist": "node dist.js"
+    "dist": "node dist.js",
+    "installer": "electron installer/background.js"
   },
   "keywords": [],
   "author": "",

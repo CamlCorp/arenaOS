@@ -295,7 +295,9 @@ async function grab(mode) {
   // mode: 'window' (click a window, like ⌘⇧4 then Space) or 'region' (drag a selection)
   const file = path.join(os.tmpdir(), `arena-shot-${Date.now()}.png`);
   const args = mode === 'window' ? ['-i', '-w', '-o', '-x', file] : ['-i', '-s', '-x', file];
+  grabbing = true; syncEsc();   // Esc cancels the capture
   await new Promise((resolve) => execFile('/usr/sbin/screencapture', args, () => resolve()));
+  grabbing = false; syncEsc();
   if (!fs.existsSync(file)) return null;
   const dataURL = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
   fs.unlinkSync(file);
@@ -782,6 +784,24 @@ function shotName(d = new Date()) {
   return `Screenshot ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} at ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}.png`;
 }
 
+// Esc clears the newest card. Cards never take focus, so while one is up the key is borrowed from
+// whatever app you're in; not while capturing (Esc cancels that) or in one of our own windows,
+// which have their own Esc (a clicked card's clears its search first).
+let grabbing = false, escOn = false;
+function syncEsc() {
+  const want = !grabbing && !BrowserWindow.getFocusedWindow() && peeks.some((p) => !p.leaving && p.win.isVisible());
+  if (want === escOn) return;
+  if (want) escOn = globalShortcut.register('Escape', clearPeek);
+  else { globalShortcut.unregister('Escape'); escOn = false; }
+}
+function clearPeek() {
+  const p = peeks.findLast((q) => !q.leaving && q.win.isVisible());
+  if (p) { p.leaving = true; p.win.webContents.send('peek:dismiss'); }
+  syncEsc();
+}
+app.on('browser-window-focus', syncEsc);
+app.on('browser-window-blur', () => setImmediate(syncEsc));   // once focus has settled
+
 function showPeek(shot) {
   // shot: a screenshot's data URL, or { path } for a file (a recording's GIF, shown animated)
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -805,7 +825,7 @@ function showPeek(shot) {
   peeks.push(peek);
   pw.on('closed', () => {
     peeks.splice(peeks.indexOf(peek), 1);
-    layoutPeeks();
+    layoutPeeks(); syncEsc();
   });
   withAgentation(pw, 'mac.are.na corner card');
   pw.loadFile('peek.html');
@@ -831,6 +851,7 @@ function layoutPeeks() {
     if (first) p.win.showInactive();   // never steal focus from what you were doing
     bottoms.set(p.display.id, y + PEEK.pad * 2 - PEEK.gap);
   }
+  syncEsc();
 }
 
 ipcMain.on('peek:size', (e, h) => {

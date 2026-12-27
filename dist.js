@@ -59,9 +59,13 @@ async function build(arch) {
     await run('codesign', ['--force', '--deep', '--sign', '-', app]);
     await run('codesign', ['--verify', '--deep', '--strict', app]);
     fs.symlinkSync('/Applications', path.join(image, 'Applications'));
+    // the window it opens: background, size and icon places (installer/)
+    fs.mkdirSync(path.join(image, '.background'));
+    fs.copyFileSync(path.join(__dirname, 'installer', 'background.tiff'), path.join(image, '.background', 'background.tiff'));
+    fs.copyFileSync(path.join(__dirname, 'installer', 'DS_Store'), path.join(image, '.DS_Store'));
     fs.mkdirSync(OUT, { recursive: true });
     const dmg = path.join(OUT, `${NAME}-${arch}.dmg`);
-    await run('hdiutil', ['create', '-ov', '-srcfolder', image, '-volname', NAME, '-format', 'ULMO', dmg]);
+    await run('hdiutil', ['create', '-ov', '-srcfolder', image, '-volname', NAME, '-fs', 'HFS+', '-format', 'ULMO', dmg]);
     console.log(`${path.relative(__dirname, dmg)}  ${(fs.statSync(dmg).size / 1e6).toFixed(0)} MB`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }

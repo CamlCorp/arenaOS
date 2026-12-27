@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<!--
+  The picture behind the icons in the installer window (Paper: "2 · The drop box"), 660×420.
+  Finder draws the icons on top, where layout.py puts them. It also draws their names, but always in
+  black over a picture, even in dark mode, so they don't show here; the names you see are these ones,
+  just under Finder's.
+  Centred in the 352px that are left with Finder's tab bar and path bar showing (420px without them).
+  After a change: npm run installer
+-->
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  body { width: 660px; height: 420px; background: #000; overflow: hidden; position: relative; -webkit-font-smoothing: antialiased;
+         --line: 1px dashed #6e6e6e; }
+  .box { position: absolute; left: 347px; top: 46px; width: 260px; height: 260px; padding-top: 30px; border: var(--line); border-radius: 4px;
+         color: #a6a6a6; font: 18px/24px Arial, sans-serif; text-align: center; }
+  /* the line from the app to the box is the box's own border */
+  .line { position: absolute; left: 225px; top: 175px; width: 102px; border-top: var(--line); }
+  .name { position: absolute; top: 251px; width: 150px; margin-left: -75px; text-align: center; color: #e6e6e6;
+          font: 13px/17px "SF Pro Text", system-ui, sans-serif; }
+</style>
+<div class="line"></div>
+<div class="box">Drag it here</div>
+<div class="name" style="left:160px">mac.are.na</div>
+<div class="name" style="left:477px">Applications</div>
