@@ -4,5 +4,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('region', {
   done: (rect) => ipcRenderer.send('region:done', rect),
   cancel: () => ipcRenderer.send('region:cancel'),
+  windows: () => ipcRenderer.invoke('region:windows'),   // open windows, front to back
   stop: () => ipcRenderer.send('region:stop'),
 });

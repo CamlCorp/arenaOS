@@ -459,12 +459,13 @@ function captureFolder() {
   return app.getPath('desktop');
 }
 
-// Record Screen, CleanShot-style: drag the area to record on our own overlay (region.html), then
+// Record Screen: choose an area, window or the whole screen on our own overlay (region.html), then
 // screencapture records exactly that rectangle (-v -R; no toolbar, no system picker, no click
-// circles). A thin outline marks the area and a small Are.na-style bar (recbar.html) sits just outside it;
+// circles). A thin outline marks the area, and the picker's bar stays put with Stop in place of Record (recbar.html);
 // clicking the menu bar icon also stops. Stopping sends SIGINT, which makes screencapture finish
 // the file. Then it's turned into a GIF (toGif).
 let recording = null;   // { proc, frame, bar }
+let picker = null;      // the overlay window while choosing what to record
 // While recording, screencapture dims everything outside the area with a full-screen window at
 // level 1498 (measured); screen-saver is 1000, so +600 keeps the outline and Stop bar above it.
 const ABOVE_RECORDER = 600;
@@ -482,17 +483,38 @@ function regionWindow(bounds, file, extra = {}) {
   return w;
 }
 
-// Resolves with the chosen rectangle in global screen points, or null if cancelled.
+// Bounds of the normal windows on screen, front to back, in global points. Only positions are read
+// (no titles or contents), which needs no permission.
+const WINDOW_LIST = `ObjC.import('CoreGraphics');
+JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0)))
+  .filter((w) => w.kCGWindowLayer === 0 && w.kCGWindowAlpha > 0)
+  .map((w) => ({ pid: w.kCGWindowOwnerPID, x: w.kCGWindowBounds.X, y: w.kCGWindowBounds.Y, width: w.kCGWindowBounds.Width, height: w.kCGWindowBounds.Height })))`;
+function openWindows() {
+  return new Promise((resolve) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', WINDOW_LIST], { timeout: 3000 }, (err, out) => {
+    try { resolve(err ? [] : JSON.parse(out).filter((w) => w.pid !== process.pid)); } catch { resolve([]); }
+  }));
+}
+ipcMain.handle('region:windows', async (e) => {
+  const o = BrowserWindow.fromWebContents(e.sender).getBounds();
+  return (await openWindows()).map((w) => ({ x: w.x - o.x, y: w.y - o.y, width: w.width, height: w.height }));
+});
+
+// Resolves with the chosen rectangle in global screen points, or null if cancelled. It comes with the
+// picker bar's own bounds (bar), and close(): the picker stays up until the recording bar is over it.
 function pickRegion() {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const ov = regionWindow(display.bounds, 'region.html');
+  const ov = picker = regionWindow(display.bounds, null);
+  ov.on('closed', () => { if (picker === ov) picker = null; });
+  ov.loadFile('region.html', { query: { fmt: RECORD_FMT } });
   return new Promise((resolve) => {
     let done = false;
     const finish = (rect) => {
       if (done) return; done = true;
       ipcMain.removeListener('region:done', onDone); ipcMain.removeListener('region:cancel', onCancel);
-      if (!ov.isDestroyed()) ov.destroy();
-      resolve(rect && { x: rect.x + display.bounds.x, y: rect.y + display.bounds.y, width: rect.width, height: rect.height });
+      const close = () => { if (!ov.isDestroyed()) ov.destroy(); };
+      if (!rect) { close(); return resolve(null); }
+      const global = (b) => ({ x: b.x + display.bounds.x, y: b.y + display.bounds.y, width: b.width, height: b.height });
+      resolve({ ...global(rect), bar: global(rect.bar), close });
     };
     const onDone = (e, rect) => { if (e.sender === ov.webContents) finish(rect); };
     const onCancel = (e) => { if (e.sender === ov.webContents) finish(null); };
@@ -503,21 +525,29 @@ function pickRegion() {
 }
 
 function stopRecording() {
-  if (recording && recording.proc.exitCode === null) recording.proc.kill('SIGINT');
+  if (!recording) return;
+  // off the screen right away; screencapture can take a moment to finish the file
+  for (const w of [...recording.frame, recording.bar]) if (!w.isDestroyed()) w.hide();
+  if (recording.proc.exitCode === null) recording.proc.kill('SIGINT');
+}
+// Asking to record again stops the recording, or returns to the picker that's already open: a second
+// picker would be left on screen after Stop. True if there was one of either.
+function alreadyRecording() {
+  if (recording) stopRecording(); else if (picker) picker.focus(); else return false;
+  return true;
 }
 ipcMain.on('region:stop', stopRecording);
 
 const RECORDINGS = path.join(os.tmpdir(), 'arena-recordings');
 
-// Pick an area and record it until Stop. Resolves with the finished .mov, or null if cancelled.
+// Pick what to record and record it until Stop. Resolves with the finished .mov, or null if cancelled.
 async function recordRegion() {
   fs.mkdirSync(RECORDINGS, { recursive: true });
   const file = path.join(RECORDINGS, `Screen Recording ${new Date().toISOString().slice(0, 19).replace(/:/g, '.')}.mov`);
   const r = await pickRegion();
   if (!r) return null;
 
-  // outline just outside the area (never in the video), and the Stop bar below it (above if no room)
-  const disp = screen.getDisplayMatching(r).bounds;
+  // outline just outside the area (never in the video)
   // the outline: one click-through window just around the area, 4px corners like the rest. Its
   // middle is empty, and content protection keeps the window itself out of the recording.
   const frame = [regionWindow({ x: r.x - 3, y: r.y - 3, width: r.width + 6, height: r.height + 6 }, null,
@@ -529,22 +559,23 @@ async function recordRegion() {
     + 'box-sizing:border-box;border:1px solid rgba(0,0,0,.45);border-radius:5px;background:transparent">'
     + '<div style="height:100%;box-sizing:border-box;border:1px solid #fff;border-radius:4px"></div></body></html>'));
   frame[0].once('ready-to-show', () => frame[0].showInactive());
-  const BW = 178, BH = 32;
-  const below = r.y + r.height + 10 + BH <= disp.y + disp.height;
-  const bar = regionWindow({
-    x: Math.round(Math.min(Math.max(r.x + r.width / 2 - BW / 2, disp.x + 4), disp.x + disp.width - BW - 4)),
-    y: below ? r.y + r.height + 10 : Math.max(disp.y + 30, r.y - BH - 10), width: BW, height: BH,
-  }, 'recbar.html', { focusable: false, roundedCorners: false });   // transparent window; the bar draws its own 4px corners
+  // the picker's bar carries on in the same spot, its Record button now Stop
+  const bar = regionWindow(r.bar, null, { focusable: false, roundedCorners: false });   // the bar draws its own 4px corners
+  bar.loadFile('recbar.html', { query: { fmt: RECORD_FMT } });
   bar.webContents.once('did-finish-load', () => bar.webContents.executeJavaScript(
     `document.getElementById('mark').innerHTML = ${JSON.stringify(logo.svg(11))}`).catch(() => {}));
   // fully opaque and above everything else on screen, the outline included
   bar.setOpacity(1);
   bar.setContentProtection(true);
   bar.setAlwaysOnTop(true, 'screen-saver', ABOVE_RECORDER);
-  bar.once('ready-to-show', () => { bar.showInactive(); bar.moveTop(); });
+  await new Promise((resolve) => {
+    bar.once('ready-to-show', () => { bar.showInactive(); bar.moveTop(); setTimeout(resolve, 50); });   // on screen before the picker goes
+    setTimeout(resolve, 1500);   // never leave the picker stuck over the screen
+  });
 
   const proc = execFile('/usr/sbin/screencapture', ['-v', '-x', '-R', `${r.x},${r.y},${r.width},${r.height}`, file], () => {});
   recording = { proc, frame, bar };
+  r.close();
   tray.setTitle(' ■');   // the menu bar icon now stops the recording
   await new Promise((resolve) => proc.on('exit', resolve));
   for (const w of [...frame, bar]) if (!w.isDestroyed()) w.destroy();
@@ -556,7 +587,7 @@ async function recordRegion() {
 
 // Record from the panel: the result lands in its Desktop view (GIF by default; the video if that fails).
 ipcMain.handle('record', async () => {
-  if (recording) { stopRecording(); return null; }
+  if (alreadyRecording()) return null;
   suppressBlur = true;
   win.hide();
   const mov = await recordRegion();
@@ -572,7 +603,7 @@ ipcMain.handle('record', async () => {
 // Record from the menu / ⌃⇧⌘R: like ⌘⇧A, the result goes to the corner card when After Capture is
 // "Show Preview in Corner" and the panel is closed; otherwise it opens in the panel.
 async function recordThenOpen() {
-  if (recording) return stopRecording();
+  if (alreadyRecording()) return;
   if (win.isVisible() || afterCapture() !== 'preview') return panelAct('record');
   const mov = await recordRegion();
   if (!mov) return;
@@ -584,6 +615,7 @@ async function recordThenOpen() {
 // installed (Homebrew). 12 fps, at most 960px wide, one palette made for the clip. Returns null,
 // so the .mov is used, when there's no ffmpeg, conversion fails, or the GIF passes 50 MB.
 const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((p) => fs.existsSync(p));
+const RECORD_FMT = FFMPEG ? 'GIF' : 'Video';   // shown in the record bars
 const GIF_MAX = 50 * 1024 * 1024;
 function toGif(video, dir) {
   if (!FFMPEG) return null;
@@ -909,6 +941,13 @@ ipcMain.handle('done', (_e, info) => {
 // stays in ~/Library/Application Support/Are.na, where it has always been.
 app.setPath('userData', path.join(app.getPath('appData'), 'Are.na'));
 app.setName('mac.are.na');
+// One copy at a time (npm start and the installed app share the data above, and both would answer every
+// shortcut): a second one hands over what it was launched with, and quits.
+if (!app.requestSingleInstanceLock({ add: launchAdds() })) {
+  console.log('mac.are.na is already running; opening that one. Quit it first to start this copy.');
+  process.exit(0);
+}
+app.on('second-instance', (_e, _argv, _cwd, data) => app.whenReady().then(() => (data?.add?.length ? addPaths(data.add) : open())));
 app.whenReady().then(() => {
   // Our own app menu: Electron's default one has Reload (⌘R) and Close Window (⌘W), which would
   // take keys from the panel. Edit keeps copy/paste working.

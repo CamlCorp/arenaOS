@@ -1,4 +1,4 @@
-// Renders the app icon from assets/icon.svg ("Folder body, sky", picked on site/icons/) and writes
+// Renders the app icon from assets/icon.svg ("Folder body, silver", picked on site/icons/) and writes
 // assets/icon.png (1024, the Dock icon), assets/icon.icns (every size macOS wants, via iconutil)
 // and site/icon.png. The SVG uses gradients, blurs and drop shadows, so it is drawn by Chromium:
 // this runs under Electron, in an offscreen window. Run: npm run icon (then npm run brand to put

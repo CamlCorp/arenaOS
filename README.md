@@ -6,9 +6,15 @@ A menu bar app for Mac that captures anything on screen straight into your Are.n
 
 ## Download
 
-[Apple Silicon](https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-arm64.zip) · [Intel](https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-x64.zip) · [all releases](https://github.com/CamlCorp/mac.are.na/releases)
+[Apple Silicon](https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-arm64.dmg) · [Intel](https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-x64.dmg) · [all releases](https://github.com/CamlCorp/mac.are.na/releases)
 
-Unzip and drag mac.are.na into Applications. It isn't notarized yet, so the first time, right-click it and choose Open.
+Easiest is to paste this into Terminal. It downloads the app, puts it in Applications and opens it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/CamlCorp/mac.are.na/main/install.sh | sh
+```
+
+If you download it in a browser instead, open the disk image and drag mac.are.na into Applications. It isn't notarized yet, so macOS blocks it the first time: try to open it, then go to System Settings › Privacy & Security and click **Open Anyway**.
 
 ## Shortcuts
 
@@ -20,6 +26,7 @@ Hold ⇧⌘ and press a letter: A captures a region, R records the screen as a G
 npm install
 npm start          # the Electron app
 npm run finder     # build the Finder extension
+npm run dist       # build the downloads into dist/
 ```
 
 ## Layout

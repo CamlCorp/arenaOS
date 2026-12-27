@@ -15,7 +15,9 @@ const STOCK = path.join(DIST, 'Electron.app');
 const APP = path.join(DIST, `${NAME}.app`);
 const ICON = path.join(__dirname, 'assets', 'icon.icns');
 
-if (process.platform !== 'darwin' || !fs.existsSync(DIST)) process.exit(0);
+if (process.platform !== 'darwin') process.exit(0);
+// Electron no longer downloads itself on install, only when first run; get it now, so there's an app to rename
+if (!fs.existsSync(DIST)) execFileSync(process.execPath, [path.join(ELECTRON, 'install.js')], { stdio: 'inherit' });
 // a fresh install brings back Electron.app; replace any older bundle with it
 if (fs.existsSync(STOCK)) {
   fs.rmSync(APP, { recursive: true, force: true });
