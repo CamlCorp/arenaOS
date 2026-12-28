@@ -1,9 +1,10 @@
 {
   "name": "arena-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "demo": "electron . --demo",
     "finder": "sh finder/build.sh",
     "icon": "electron icon.js",
     "brand": "node brand.js",

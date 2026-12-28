@@ -4,14 +4,16 @@
 
 const {
   app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, screen,
-  shell, nativeImage, clipboard, nativeTheme, systemPreferences,
+  shell, nativeImage, clipboard, ClipboardItem, nativeTheme, systemPreferences,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, execFileSync } = require('child_process');
 const net = require('net');
-const arena = require('./api');
+// npm run demo: the first-run tour, with a stand-in for Are.na (demo.js) and its own data folder
+const DEMO = process.argv.includes('--demo');
+const arena = require(DEMO ? './demo' : './api');
 const logo = require('./logo');
 
 const SHORTCUT = 'CommandOrControl+Shift+A';
@@ -110,8 +112,12 @@ function withAgentation(w, appName) {
   });
 }
 
-function createWindow() {
+function loadPanel() {
   const g = notchDisplay();
+  win.loadFile('panel.html', { query: { intro: pref('intro'),
+    ...(NOTCHED ? { notch: '1', nw: String(g.notchW), nh: String(g.notchH) } : GLASS ? { look: 'glass' } : {}) } });
+}
+function createWindow() {
   win = new BrowserWindow({
     ...SIZE,
     ...(NOTCHED ? { width: SIZE.width + EAR * 2 } : {}),
@@ -136,8 +142,13 @@ function createWindow() {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   if (NOTCHED) win.setAlwaysOnTop(true, 'status');
   withAgentation(win, 'mac.are.na panel');
-  win.loadFile('index.html', NOTCHED ? { query: { notch: '1', nw: String(g.notchW), nh: String(g.notchH) } }
-    : GLASS ? { query: { look: 'glass' } } : {});
+  // First run: 'tour' (the tools one by one), 'small' if they used a tool but added nothing yet (just the
+  // tools), then 'done' for good. Anyone already signed in when this arrived knows the app.
+  const firstRun = !pref('intro') && !arena.isSignedIn();
+  if (DEMO) setPref('intro', 'tour');
+  else if (!pref('intro')) setPref('intro', arena.isSignedIn() ? 'done' : 'tour');
+  loadPanel();
+  if (DEMO || firstRun) win.webContents.once('did-finish-load', () => setTimeout(() => show(), 300));   // say hello: it only lives in the menu bar
   win.on('blur', hideIfAway);
   // Belt and braces: a panel window doesn't always get 'blur' (e.g. shown without ever
   // becoming key), so while it's open, check that it still has focus.
@@ -327,11 +338,21 @@ function panelAct(act) {
   win.webContents.send('act', act);
 }
 
+// npm run demo only: back to the very first open, signed out
+function restartDemo() {
+  arena.restart(); forgetChannels(); setPref('intro', 'tour');
+  win.hide(); detached = false; resetPanelSize();
+  win.webContents.once('did-finish-load', () => setTimeout(() => show(), 200));
+  loadPanel();
+}
+const restartItem = () => (DEMO ? [{ label: 'Restart Demo', click: restartDemo }, { type: 'separator' }] : []);
+
 function appMenu() {
   const signedIn = arena.isSignedIn();
   return Menu.buildFromTemplate([
+    ...restartItem(),
     // the panel's five Desktop tools; the last three open the panel and run there.
-    // Only ⌘⇧A is global; the others are the panel's own keys (index.html), shown here, not registered.
+    // Only ⌘⇧A is global; the others are the panel's own keys (panel.html), shown here, not registered.
     { label: 'Capture Region…', accelerator: SHORTCUT, click: () => captureThenOpen('region') },
     { label: 'Record Screen…', accelerator: GLOBAL_KEYS.record, registerAccelerator: false, click: () => recordThenOpen() },
     { label: 'Capture Window…', accelerator: GLOBAL_KEYS.window, registerAccelerator: false, click: () => captureThenOpen('window') },
@@ -346,6 +367,7 @@ function appMenu() {
       ],
     },
     { type: 'separator' },
+    ...(DEMO ? [] : [{ label: 'Show Tour', click: () => { show(); win.webContents.send('act', 'tour'); } }]),
     { label: 'Open Are.na in Browser', click: () => shell.openExternal('https://www.are.na/') },
     { type: 'separator' },
     {
@@ -376,7 +398,8 @@ arena.setReturnHandler(bringBack);
 // mac-are-na://open (the sign-in page's button, when the sign-in server has already gone) opens the panel
 app.on('open-url', (e, url) => { e.preventDefault(); if (/^mac-are-na:/i.test(url)) app.isReady() ? bringBack() : app.once('ready', () => setTimeout(bringBack, 300)); });
 ipcMain.handle('auth:signout', () => { arena.signOut(); forgetChannels(); resetPanelSize(); });
-ipcMain.on('open-url', (_e, url) => { if (/^https:\/\/(www\.)?are\.na\//.test(url)) shell.openExternal(url); });
+const ours = (url) => /^https:\/\/(www\.)?are\.na\//.test(url) || !!(arena.pages && url.startsWith(arena.pages));   // Are.na, or the demo's pages
+ipcMain.on('open-url', (_e, url) => { if (ours(url)) shell.openExternal(url); });
 ipcMain.handle('clipboard:text', async () => String((await clipboard.readText()) || '').trim());
 
 
@@ -407,7 +430,7 @@ function fetchChannels() {
   const mode = chanMode();
   const p = chanFetch = (async () => {
     try {
-      const list = mode ? await arena.listChannels() : [];
+      const list = await (mode ? arena.listChannels() : []);
       if (chanMode() === mode) storeChannels(list);
       return list;
     } finally { if (chanFetch === p) chanFetch = null; }
@@ -466,7 +489,7 @@ function captureFolder() {
 // circles). A thin outline marks the area, and the picker's bar stays put with Stop in place of Record (recbar.html);
 // clicking the menu bar icon also stops. Stopping sends SIGINT, which makes screencapture finish
 // the file. Then it's turned into a GIF (toGif).
-let recording = null;   // { proc, frame, bar }
+let recording = null;   // { proc, frame, bar, discard }
 let picker = null;      // the overlay window while choosing what to record
 // While recording, screencapture dims everything outside the area with a full-screen window at
 // level 1498 (measured); screen-saver is 1000, so +600 keeps the outline and Stop bar above it.
@@ -539,10 +562,11 @@ function alreadyRecording() {
   return true;
 }
 ipcMain.on('region:stop', stopRecording);
+ipcMain.on('region:discard', () => { if (recording) { recording.discard = true; stopRecording(); } });   // the bar's ×
 
 const RECORDINGS = path.join(os.tmpdir(), 'arena-recordings');
 
-// Pick what to record and record it until Stop. Resolves with the finished .mov, or null if cancelled.
+// Pick what to record and record it until Stop. Resolves with the finished .mov, or null if cancelled or discarded.
 async function recordRegion() {
   fs.mkdirSync(RECORDINGS, { recursive: true });
   const file = path.join(RECORDINGS, `Screen Recording ${new Date().toISOString().slice(0, 19).replace(/:/g, '.')}.mov`);
@@ -581,8 +605,10 @@ async function recordRegion() {
   tray.setTitle(' ■');   // the menu bar icon now stops the recording
   await new Promise((resolve) => proc.on('exit', resolve));
   for (const w of [...frame, bar]) if (!w.isDestroyed()) w.destroy();
+  const { discard } = recording;
   recording = null;
   tray.setTitle('');
+  if (discard) { fs.rmSync(file, { force: true }); return null; }
   try { if (fs.statSync(file).size > 0) return file; } catch {}   // Stop (SIGINT) means the file is already finished
   return null;
 }
@@ -634,8 +660,11 @@ function toGif(video, dir) {
 }
 
 ipcMain.handle('clipboard:peek', async () => {
-  const img = clipboard.readImage();
-  if (!img.isEmpty()) return { dataURL: img.toDataURL() };
+  for (const item of await clipboard.read()) {
+    if (!item.types.includes('image/png')) continue;
+    const png = Buffer.from(await (await item.getType('image/png')).arrayBuffer());
+    if (png.length) return { dataURL: `data:image/png;base64,${png.toString('base64')}` };
+  }
   const text = String((await clipboard.readText()) || '').trim();
   return text ? { text } : null;
 });
@@ -699,12 +728,29 @@ ipcMain.on('resize-by', (_e, dy) => {
 // Signed out: back to the panel's default size (it may have grown to fit media)
 function resetPanelSize() {
   if (!win) return;
+  clearInterval(gliding); gliding = null;
   compactFrom = null;
   win.setMinimumSize(320, 380);
   win.setSize(SIZE.width + (NOTCHED ? EAR * 2 : 0), SIZE.height);
   if (win.isVisible() && !detached) positionUnderTray();
 }
 // Done screen: shrink the panel to fit it, and put the old height back once it closes.
+// Grow or shrink the open panel smoothly (its top stays put); while it's hidden, just set the height.
+let gliding = null;
+ipcMain.on('glide', (_e, to) => {
+  if (!win || !Number.isFinite(to) || to < 60 || to > 2000) return;
+  clearInterval(gliding); gliding = null;
+  const [w, from] = win.getSize(), start = Date.now(), MS = 340;
+  compactFrom = null;
+  win.setMinimumSize(320, Math.min(380, Math.round(to)));
+  if (!win.isVisible() || from === to || systemPreferences.getAnimationSettings().prefersReducedMotion) return win.setSize(w, Math.round(to));
+  gliding = setInterval(() => {
+    const t = win.isVisible() ? Math.min(1, (Date.now() - start) / MS) : 1;
+    win.setSize(w, Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+    if (t === 1) { clearInterval(gliding); gliding = null; }
+  }, 12);
+});
+ipcMain.on('intro', (_e, step) => { if (['tour', 'small', 'done'].includes(step)) setPref('intro', step); });
 let compactFrom = null;
 function uncompact() {
   if (compactFrom === null) return;
@@ -803,6 +849,7 @@ app.on('browser-window-focus', syncEsc);
 app.on('browser-window-blur', () => setImmediate(syncEsc));   // once focus has settled
 
 function showPeek(shot) {
+  if (arena.isSignedIn()) win.webContents.send('act', 'reveal');   // signed out, the tour is still to come
   // shot: a screenshot's data URL, or { path } for a file (a recording's GIF, shown animated)
   fs.mkdirSync(SHOTS, { recursive: true });
   const isFile = typeof shot === 'object';
@@ -872,9 +919,14 @@ ipcMain.on('peek:drag', (e) => {
   const icon = nativeImage.createFromPath(p.file);
   e.sender.startDrag({ file: p.file, icon: icon.resize({ width: 96 }) });
 });
-ipcMain.handle('peek:copy', (e) => {
+ipcMain.handle('peek:copy', async (e) => {
   const p = peekFor(e);
-  if (p) clipboard.writeImage(nativeImage.createFromPath(p.file));
+  if (!p || !fs.existsSync(p.file)) return false;
+  // a screenshot goes on as an image; a recording as its file, so it pastes still moving
+  const [type, data] = p.file.endsWith('.png') ? ['image/png', fs.readFileSync(p.file)]
+    : ['electron application/osclipboard;format="public.file-url"', require('url').pathToFileURL(p.file).href];
+  await clipboard.write([new ClipboardItem({ [type]: new Blob([data], { type }) })]);
+  return true;
 });
 ipcMain.handle('peek:save', (e) => {
   const p = peekFor(e);
@@ -893,7 +945,7 @@ ipcMain.on('peek:expand', (e) => {
   show({ keep: win.isVisible(), shot });
 });
 ipcMain.on('peek:open', (_e, where) => {
-  if (where?.url && /^https:\/\/(www\.)?are\.na\//.test(where.url)) shell.openExternal(where.url);
+  if (where?.url && ours(where.url)) shell.openExternal(where.url);
 });
 ipcMain.on('peek:closed', (e) => { const p = peekFor(e); if (p) p.win.destroy(); });
 app.on('will-quit', () => { try { fs.rmSync(SHOTS, { recursive: true, force: true }); } catch {} });
@@ -960,7 +1012,7 @@ ipcMain.handle('done', (_e, info) => {
 
 // The app is called mac.are.na; its data (sign-in, prefs, channel cache, the Add to Are.na socket)
 // stays in ~/Library/Application Support/Are.na, where it has always been.
-app.setPath('userData', path.join(app.getPath('appData'), 'Are.na'));
+app.setPath('userData', path.join(app.getPath('appData'), DEMO ? 'Are.na Demo' : 'Are.na'));
 app.setName('mac.are.na');
 // One copy at a time (npm start and the installed app share the data above, and both would answer every
 // shortcut): a second one hands over what it was launched with, and quits.
@@ -973,7 +1025,7 @@ app.whenReady().then(() => {
   // Our own app menu: Electron's default one has Reload (⌘R) and Close Window (⌘W), which would
   // take keys from the panel. Edit keeps copy/paste working.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+    { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, ...restartItem(), { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { role: 'editMenu' },
   ]));
   // In the Dock with the app icon (assets/icon.png, from `npm run icon`), so you can see it's

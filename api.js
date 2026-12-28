@@ -23,7 +23,9 @@ let me = null;
 function config() {
   try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')); } catch { return {}; }
 }
-const clientId = () => process.env.ARENA_CLIENT_ID || config().clientId || null;
+// says which app is asking to sign in; public, not a secret (sign-in uses PKCE, and everyone allows it themselves)
+const CLIENT_ID = 'XlMA78ooBPbpm8DpAGQ8v-bLlcU2Zatdns_4U6u90wA';
+const clientId = () => process.env.ARENA_CLIENT_ID || config().clientId || CLIENT_ID;
 
 // ---------- token storage ----------
 

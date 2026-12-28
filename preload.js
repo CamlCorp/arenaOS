@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('arena', {
   hide: () => ipcRenderer.send('hide'),
   drag: (phase) => ipcRenderer.send('drag', phase),
   resizeBy: (dy) => ipcRenderer.send('resize-by', dy),
+  glide: (h) => ipcRenderer.send('glide', h),
+  intro: (step) => ipcRenderer.send('intro', step),
   compact: (h) => ipcRenderer.send('compact', h),
   done: (info) => ipcRenderer.invoke('done', info),
   onOpened: (cb) => ipcRenderer.on('opened', (_e, payload) => cb(payload)),

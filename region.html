@@ -38,7 +38,7 @@
   #hint { min-width: 95px; }
   .bar .x { width: 30px; height: 30px; justify-content: center; color: #a6a6a6; }
   .bar .x:hover { color: #fff; }
-  /* the back arrow has its own 30px on the left; the rest is laid out exactly like recbar.html */
+  /* the back arrow has its own 30px on the left (recbar.html's × takes its place); it's all laid out exactly like recbar.html */
   #ready { min-width: 330px; padding-left: 42px; }
   .bar .back { position: absolute; left: 4px; top: 4px; width: 30px; height: 30px; justify-content: center; color: #a6a6a6; }
   .bar .back:hover { color: #fff; }
@@ -76,7 +76,7 @@
 
 <script>
   const $ = (id) => document.getElementById(id), box = $('box'), choose = $('choose'), ready = $('ready');
-  const MIN = 8, GAP = 14, BACK = 30;   // BACK: the back arrow's share of the bar
+  const MIN = 8, GAP = 14;
   let mode = 'area', phase = 'choose';   // choose → drag → chosen
   let rect = null, act = null;           // act: the drag in progress { kind: new | move | size, … }
   let windows = null;                    // front to back, in this display's coordinates; null until they arrive
@@ -118,8 +118,8 @@
   function record() {
     if (phase !== 'chosen' || !rect) return;
     const x = Math.round(rect.x), y = Math.round(rect.y);
-    // where this bar is, less the back arrow, so the recording bar (recbar.html) takes over in the same spot
-    const bar = { x: ready.offsetLeft + BACK, y: ready.offsetTop, width: ready.offsetWidth - BACK, height: ready.offsetHeight };
+    // where this bar is, so the recording bar (recbar.html) takes over in the same spot
+    const bar = { x: ready.offsetLeft, y: ready.offsetTop, width: ready.offsetWidth, height: ready.offsetHeight };
     region.done({ x, y, width: Math.round(rect.x + rect.w) - x, height: Math.round(rect.y + rect.h) - y, bar });
   }
 

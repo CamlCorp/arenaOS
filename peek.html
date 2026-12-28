@@ -268,7 +268,11 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('toast').hidden = true; $('scrim').classList.remove('flash'); }, 1400);
 }
-async function copy() { engage(); await window.peek.copy(); toast('Copied to clipboard'); }
+async function copy() {
+  engage();
+  const ok = await window.peek.copy().catch(() => false);
+  toast(ok ? 'Copied to clipboard' : 'Couldn’t copy');
+}
 async function save() {
   engage();
   const where = await window.peek.save().catch(() => null);

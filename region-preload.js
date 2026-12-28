@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld('region', {
   cancel: () => ipcRenderer.send('region:cancel'),
   windows: () => ipcRenderer.invoke('region:windows'),   // open windows, front to back
   stop: () => ipcRenderer.send('region:stop'),
+  discard: () => ipcRenderer.send('region:discard'),     // stop, and don't keep it
 });
