@@ -17,7 +17,7 @@
     onInit: (cb) => { on.init = cb; }, onDismiss: (cb) => { on.dismiss = cb; },
     size: (h) => tell('peek-size', h), focus: noop, drag: noop, expand: noop, open: noop,
     closed: () => tell('peek-closed'),
-    copy: async () => {}, save: async () => '~/Desktop',
+    copy: async () => true, save: async () => '~/Desktop',
     authStatus: async () => ({ signedIn: true, user: 'You' }),
     listChannels: async () => { await wait(300); return channels; }, onChannels: noop,
     searchChannels: async (q) => channels.filter((c) => c.title.toLowerCase().includes(q.toLowerCase())),

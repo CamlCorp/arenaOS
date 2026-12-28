@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mac.are.na · Together: ten ways to dock</title>
+<link rel="icon" href="../../favicon.svg?v=silver2" type="image/svg+xml">
+<link rel="icon" href="../../favicon.png?v=silver2" sizes="32x32">
+<!--
+  Ten takes on direction A from ../ (the Are.na mark settles onto the folder's printed mark and becomes its own),
+  plus the original for reference. Every take shares one quiet timeline: approach, hand over, hold, then back again; each loops seamlessly.
+  #t=4 holds every tile at 4s (for checking).
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f5f4; --ink: #181d16; --muted: #8a8f87;
+    --pane: color-mix(in srgb, var(--ink) 1.5%, #fff);
+    --pane-edge: 0 0 0 1px color-mix(in oklab, var(--ink) 9%, transparent), 0 1px 3px #0000000d, 0 6px 16px -6px #0000001f;
+    --folder-mark: #0a0a0a;   /* the mark printed on the folder (icon.png) */
+    --radius: 14px; --gap: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #141414; --ink: #e6e6e6; --muted: #8c8c8c; --pane: #000;
+            --pane-edge: 0 0 0 1px #ffffff17, 0 1px 3px #0000004d, 0 6px 16px -6px #00000080; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  body { font: 16px/1.4 Arial, Helvetica, sans-serif; padding: var(--gap); }
+  a { color: inherit; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); }
+  @media (max-width: 1200px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  .pane { position: relative; background: var(--pane); border-radius: var(--radius); box-shadow: var(--pane-edge); overflow: hidden; }
+  .intro { padding: 28px 26px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
+  .intro h1 { font-size: 24px; font-weight: 400; letter-spacing: -.01em; line-height: 1.15; }
+  .intro p { color: var(--muted); font-size: 15px; }
+  .intro .back { font-size: 14px; color: var(--muted); }
+  .tile { display: flex; flex-direction: column; }
+  .tile .cap { padding: 0 18px 18px; font-size: 14px; color: var(--muted); min-height: 58px; }
+  .tile .cap b { color: var(--ink); font-weight: 400; display: block; margin-bottom: 2px; }
+  .tile .cap i { font-style: normal; color: var(--ink); margin-right: 6px; }
+  .tile.orig .cap b::after { content: ' · reference'; color: var(--muted); }
+
+  /* the stage: drawn at 440 × 440, scaled to the tile */
+  .art { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; }
+  .art .in { position: absolute; left: 0; top: 0; width: 440px; height: 440px; transform-origin: 0 0; transform: scale(var(--k, 1)); }
+  .art .b { position: absolute; left: 50%; top: 50%; will-change: transform, opacity; }
+  .art .folder { width: 150px; height: 150px; margin: -75px 0 0 -75px; }
+  .art .folder img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 18px #00000033); }
+  .art .folder img.printed { position: absolute; inset: 0; opacity: 0; filter: none; }   /* the folder with its mark: shown only once the mark has landed */
+  .art .arena { width: 110px; height: 65px; margin: -32.5px 0 0 -55px; color: var(--ink); }
+  .art svg.m { width: 100%; height: 100%; display: block; overflow: visible; }
+  .art .cursor { width: 22px; height: 32px; margin: -2px 0 0 -3px; z-index: 5; }
+  .art .ring { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 1px solid var(--ink); opacity: 0; }
+  /* Finder × Are.na: the Finder face without eyes, its two eyes, and single Are.na stars that become them */
+  .art .finder { width: 180px; height: 180px; margin: -90px 0 0 -90px; }
+  .art .finder img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 18px #00000033); }
+  .art .finder .eye { position: absolute; width: 5.4px; height: 14.4px; margin: -7.2px 0 0 -2.7px; border-radius: 3px; background: #141414; }
+  .art .star { width: 26.2px; height: 30.3px; margin: -15.15px 0 0 -13.1px; color: #141414; }
+  .art .star svg { width: 100%; height: 100%; display: block; overflow: visible; fill: currentColor; }
+  /* ?only=N: just take N, its stage filling the window on a clear background (for embedding) */
+  html.only, html.only body { background: transparent; padding: 0; overflow: hidden; }
+  html.only .grid { display: block; }
+  html.only .intro, html.only .tile .cap { display: none !important; }
+  html.only .pane { background: none; box-shadow: none; border-radius: 0; }
+</style>
+<script>const ONLY = new URLSearchParams(location.search).get('only'); if (ONLY) document.documentElement.classList.add('only');</script>
+<script src="../../theme.js?v=2"></script>
+</head>
+<body>
+<main class="grid" id="grid">
+  <div class="pane intro">
+    <div>
+      <h1>Ways to dock</h1>
+      <p style="margin-top:10px">The Are.na mark settles onto the folder’s printed mark and becomes its own. Same story in each, told with a different move. Nothing spins, bounces or squashes.</p>
+    </div>
+    <a class="back" href="../">← All four directions</a>
+  </div>
+</main>
+
+<script>
+const MARK = 'M148.93 62.356l-20.847-16.384c-1.276-1-1.276-2.642 0-3.645l20.848-16.38c1.28-1.002 1.815-2.695 1.19-3.76-.626-1.062-2.374-1.44-3.88-.84l-24.79 9.874c-1.507.606-2.927-.22-3.153-1.83L114.57 2.926C114.34 1.317 113.13 0 111.877 0c-1.247 0-2.456 1.317-2.68 2.925l-3.73 26.467c-.228 1.61-1.646 2.434-3.155 1.83l-24.38-9.71c-1.512-.602-3.975-.602-5.483 0l-24.384 9.71c-1.508.604-2.928-.22-3.154-1.83L41.186 2.925C40.956 1.317 39.748 0 38.5 0c-1.252 0-2.463 1.317-2.688 2.925l-3.73 26.467c-.226 1.61-1.645 2.434-3.153 1.83L4.14 21.35c-1.507-.603-3.252-.223-3.878.838-.625 1.066-.092 2.76 1.184 3.76l20.85 16.38c1.277 1.003 1.277 2.645 0 3.646L1.446 62.356C.166 63.358-.364 65.152.26 66.34c.627 1.19 2.372 1.668 3.877 1.064l24.567-9.866c1.51-.603 2.914.218 3.125 1.828l3.544 26.696c.214 1.607 1.618 2.923 3.12 2.923 1.5 0 2.905-1.315 3.12-2.923l3.55-26.696c.21-1.61 1.62-2.43 3.122-1.828l24.164 9.698c1.506.606 3.97.606 5.477 0l24.16-9.698c1.504-.603 2.91.218 3.125 1.828l3.55 26.696c.212 1.607 1.617 2.923 3.115 2.923 1.502 0 2.907-1.315 3.12-2.923l3.55-26.696c.216-1.61 1.62-2.43 3.124-1.828l24.57 9.866c1.5.604 3.25.125 3.876-1.063.627-1.186.094-2.98-1.185-3.982zM95.89 46.18L77.53 60.315c-1.285.99-3.393.99-4.674 0L54.49 46.18c-1.284-.99-1.294-2.62-.02-3.625l18.4-14.493c1.274-1.005 3.363-1.005 4.638 0l18.4 14.493c1.277 1.004 1.267 2.634-.02 3.626z';
+const TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const cubic = (x) => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+const glide = (x) => x * x * x * (x * (6 * x - 15) + 10);                 // smootherstep: even in, even out
+const sine = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
+const outExpo = (x) => x >= 1 ? 1 : 1 - 2 ** (-9 * x);
+const span = (t, a, b, f = glide) => f(clamp((t - a) / (b - a)));
+const T = new URLSearchParams(location.hash.slice(1)).get('t');
+const still = T !== null || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// the folder's printed mark: centre at 50% / 65% of the icon, 42.5% of its width
+const DOCK_Y = 150 * .15, DOCK_S = 150 * .425 / 110;
+
+// a seamless loop over the timeline: forward to F, hold, back to 0, hold
+// the loop: the move plays at its own pace from just before it starts (S0) to the moment it is done (end), then rewinds to the
+// start quickly (BACK seconds, eased) and goes again at once: no holds, no waiting in between
+const S0 = .2, BACK = .6;
+const bounce = (s, end) => { const f = end - S0, c = s % (f + BACK); return c < f ? S0 + c : S0 + f * (1 - glide((c - f) / BACK)); };
+// the shared timeline: approach 1.0–4.6 · hand over 4.4–5.4 · then played back in reverse (see bounce)
+const P = 9.5, A0 = 1, A1 = 4.6;
+// common ending: the mark takes the folder's blue, then gives way to the printed mark
+function finish(st, t, { from = 4.2 } = {}) {
+  const tint = span(t, from, from + .9, sine), gone = span(t, from + .7, from + 1.4, sine);
+  st.arena.style.color = `color-mix(in srgb, var(--folder-mark) ${Math.round(tint * 100)}%, var(--ink))`;
+  st.arena.style.opacity = String((st.arenaAlpha ?? 1) * (1 - gone));
+  st.printed.style.opacity = String(gone);   // the folder is blank until the mark lands and becomes its own
+  const len = st.P ?? P;
+  if (st.keep) { st.in.style.opacity = '1'; st.printed.style.opacity = String(gone * (1 - span(t, len - 1.4, len - .2, sine))); return; }
+  st.in.style.opacity = String(span(t, 0, .8, sine) * (1 - span(t, len - 1.3, len - .3, sine)));
+}
+const place = (el, x, y, s = 1, extra = '') => { el.style.transform = `translate(${x}px, ${y}px) scale(${s})${extra}`; };
+
+// orbit from behind: the mark starts hidden behind the folder (a half turn round from the front), circles out and comes round
+// to the front, docking on the folder. laps: how far round (n + .5 so it ends in front); R: widest reach; tilt: how flat the ellipse;
+// lift: an upward arc on the way; grow: how much bigger it looks when nearest
+// soft: the last part of the way is a long ease out; the turn, the reach and the drop onto the folder all slow to nothing together
+function orbitFrom(st, t, { laps = .5, R = 165, tilt = .16, lift = 0, grow = .12, end = A1 + .4, soft = false, planet = false } = {}) {
+  const u = clamp((t - A0) / (end - A0));
+  const e = soft ? 1 - (1 - u) ** 4 : glide(u);
+  const th = Math.PI + TAU * laps * (soft ? 1 - (1 - u) ** 3 : sine(u));
+  const r = planet ? R * (1 - (1 - Math.min(1, u / .18)) ** 3) * (1 - glide(clamp((u - .5) / .5)))
+    : soft ? R * 4.1 * u ** .6 * (1 - u) ** 2 : R * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** .8, z = Math.cos(th);
+  const x = Math.sin(th) * r, y = -z * r * tilt + lift * Math.sin(Math.PI * u) + DOCK_Y * e;
+  place(st.folder, 0, 0);
+  place(st.arena, x, y, lerp(.8, DOCK_S, e) * (1 + grow * z * (1 - e)));
+  st.arena.style.zIndex = z < 0 && u < .97 ? 0 : 2; st.folder.style.zIndex = 1;
+  st.arena.style.filter = planet ? `brightness(${(.6 + .4 * (z + 1) / 2 + .4 * e * (1 - z) / 2).toFixed(3)})` : '';
+  st.arenaAlpha = 1; finish(st, t, { from: end + .1 });
+}
+
+// ---- Finder × Are.na ----
+// the Finder face is 180 wide on the stage; its eyes (measured on the 1024 icon) sit here, relative to its centre
+const EYES = [[-32.3, -20.9], [26.7, -20.8]];
+// one Are.na star: the left star of the mark with its outer half mirrored, so it stands alone (centre 38.5, 44.5)
+const STAR = `<svg viewBox="0 0 77 89"><defs><clipPath id="half"><rect x="0" y="0" width="40.5" height="89"/></clipPath></defs>
+  <path clip-path="url(#half)" d="${MARK}"/><g transform="translate(77 0) scale(-1 1)"><path clip-path="url(#half)" d="${MARK}"/></g></svg>`;
+// the mark is 110 wide: its stars are 26.8 either side of its centre and 65 tall; a star in an eye is 30.3 tall
+const MSTAR = 26.8, MS = 65 / 30.3;
+// a star's colour: the mark's while it travels, the Finder's eye colour as it lands (k: 0 → 1)
+const ink = (x, k) => { x.style.color = `color-mix(in srgb, #141414 ${Math.round(k * 100)}%, var(--ink))`; };
+function finderStage(st) {
+  st.in.querySelector('.folder').remove();
+  const f = st.add(`<div class="b finder"><img src="finder-blank.png" alt=""><i class="eye"></i><i class="eye"></i></div>`);
+  f.querySelectorAll('.eye').forEach((e, k) => { e.style.left = 90 + EYES[k][0] + 'px'; e.style.top = 90 + EYES[k][1] + 'px'; });
+  const stars = [0, 1].map(() => st.add(`<div class="b star">${STAR}</div>`));
+  st.arena.style.zIndex = 3; f.style.zIndex = 1; stars.forEach((x) => x.style.zIndex = 4);
+  return { f, eyes: [...f.querySelectorAll('.eye')], stars };
+}
+// the whole picture fades in and out on the shared timeline
+const fade = (st, t) => { st.in.style.opacity = String(span(t, 0, .8, sine) * (1 - span(t, 8.2, 9.2, sine))); };
+// the stars, while still the mark: where they sit in it
+const asMark = (F, mx, my, ms) => F.stars.forEach((x, k) => place(x, mx + (k ? 1 : -1) * MSTAR * ms, my, MS * ms));
+
+// one blink: how shut the eyes are (0 open, 1 shut) for a blink at `at` lasting `d`
+const blink = (t, at, d) => { const x = (t - at) / d; return x <= 0 || x >= 1 ? 0 : sine(1 - Math.abs(2 * x - 1)); };
+// the blinks takes loop on their own shorter timeline: a short hold on the stars, then straight back into the blinks
+// they start partway in (BLINKS_FROM), after the easy blinks: a short rest, then the quick ones, stars 2.3s in
+const BLINKS_P = 7.3, BLINKS_FROM = 2.65;
+const FINDER = [
+  { name: 'Finder · blinks', note: 'A run of blinks, faster and harder, until the eyes open as Are.na stars.',
+    make: (st) => blinks(st, false), P: BLINKS_P, from: BLINKS_FROM },
+  { name: 'Finder · blinks, own beat', note: 'The same blinks; the face joins in later, squeezing on its own slower beat.',
+    make: (st) => blinks(st, true), P: BLINKS_P, from: BLINKS_FROM },
+];
+// the blinks take; ownBeat: the face moves on its own slower beat from 3.75s instead of with the hard blinks
+function blinks(st, ownBeat) {
+  { const F = finderStage(st); st.arena.style.display = 'none'; return (t) => {
+      // two easy blinks, then quicker, harder ones (those before BLINKS_FROM are skipped); the last one stays shut a moment and opens as stars
+      const calm = [[1.2, .32], [2.3, .32]], hard = [[3.2, .2], [3.55, .18], [3.85, .16], [4.1, .15], [4.32, .14]];
+      // then, to loop without fading: one slow blink soon after turns the stars back into ordinary eyes (shut 6.6–6.85,
+      // open again by 7.1), so the last frame is the first; the loop is BLINKS_P long, so the eyes rest only briefly before going again
+      const LAST = 4.55, OPEN = 4.95, BACK = 6.6, BACK_MID = 6.85, BACK_END = 7.1;
+      let shut = Math.max(...calm.map(([at, d]) => blink(t, at, d)), ...hard.map(([at, d]) => blink(t, at, d)));
+      if (t >= LAST && t < BACK) shut = t < OPEN ? span(t, LAST, LAST + .1) : 1;
+      if (t >= BACK) shut = t < BACK_MID ? 1 : 1 - span(t, BACK_MID, BACK_END, sine);
+      const eyes = t < OPEN || t >= BACK_MID;
+      F.eyes.forEach((e) => { e.style.display = eyes ? '' : 'none'; e.style.transform = `scaleY(${1 - shut})`; });
+      // the hard blinks squeeze the whole face a little; or (ownBeat) the face joins in later, a squeeze every 0.42s that builds
+      // from 3.75s, then one firm squeeze held through the last blink, let go as the stars open
+      const build = span(t, 3.75, LAST, sine) * (t < LAST ? 1 : 0);
+      const squeeze = ownBeat
+        ? build * .045 * (.5 - .5 * Math.cos(TAU * (t - 3.75) / .42)) + .05 * span(t, LAST - .05, LAST + .15) * (1 - span(t, OPEN, OPEN + .35))
+        : Math.max(...hard.map(([at, d]) => blink(t, at, d))) * .04 + (t >= LAST && t < OPEN ? .05 * span(t, LAST, LAST + .1) : 0);
+      F.f.style.transform = `translate(0px, 0px) scale(${1 + squeeze * .3}, ${1 - squeeze})`;
+      // the stars open in the eyes with a small overshoot
+      const o = span(t, OPEN, OPEN + .45), pop = o < 1 ? 1 + .18 * Math.sin(Math.PI * o) : 1;
+      F.stars.forEach((x, k) => {
+        const [ex, ey] = EYES[k];
+        place(x, ex, ey * (1 - squeeze), pop, ` scaleY(${eyes ? 0 : Math.min(1, o * 1.6) * (1 - span(t, BACK, BACK_MID, sine))})`);
+        x.style.opacity = eyes ? '0' : '1'; ink(x, 1);
+      });
+      st.in.style.opacity = '1';   // never fades: the loop is seamless
+    };
+  }
+}
+FINDER.push(
+
+
+  { name: 'Finder · split', note: 'The mark comes in, pauses before the face, then comes apart: each star flies to an eye and takes its place.',
+    make(st) { const F = finderStage(st); return (t) => {
+      const g = span(t, A0, 2.6), mx = lerp(-190, -6, g), my = lerp(-130, -96, g), split = span(t, 2.9, 3.1, sine);
+      place(st.arena, mx, my, .8); st.arena.style.opacity = String(1 - split);
+      F.stars.forEach((x) => x.style.opacity = String(split));
+      F.stars.forEach((x, k) => {
+        const u = span(t, 3, 4.4), sx = mx + (k ? 1 : -1) * MSTAR * .8, sy = my;
+        const [ex, ey] = EYES[k], arc = -40 * Math.sin(Math.PI * u);
+        place(x, lerp(sx, ex, u), lerp(sy, ey, u) + arc, lerp(MS * .8, 1, u), ` rotate(${(k ? 1 : -1) * 120 * (1 - u)}deg)`); ink(x, span(u, .55, 1));
+      });
+      F.eyes.forEach((e) => e.style.transform = `scaleY(${1 - span(t, 4.1, 4.5)})`);
+      place(F.f, 0, 0); fade(st, t);
+    }; } },
+
+  { name: 'Finder · blink', note: 'The Finder blinks. While its eyes are shut the stars drop into them, and it opens them as stars.',
+    make(st) { const F = finderStage(st); return (t) => {
+      const g = span(t, A0, 3), my = lerp(-200, -110, g, glide), split = span(t, 3.1, 3.4, sine);
+      place(st.arena, -3, my, .7); st.arena.style.opacity = String(span(t, A0, A0 + .5) * (1 - split));
+      const shut = span(t, 3.2, 3.45) * (1 - span(t, 4.5, 4.75));   // the blink
+      F.eyes.forEach((e) => e.style.transform = `scaleY(${t < 4.5 ? 1 - shut : 0})`);
+      F.stars.forEach((x, k) => {
+        const u = span(t, 3.3, 4.3), sx = -3 + (k ? 1 : -1) * MSTAR * .7;
+        const [ex, ey] = EYES[k];
+        const open = t < 4.5 ? .15 : span(t, 4.5, 4.75);
+        place(x, lerp(sx, ex, u), lerp(my, ey, u), lerp(MS * .7, 1, u), ` scaleY(${u < 1 ? 1 : open})`);
+        x.style.opacity = String(split); ink(x, span(u, .5, 1));
+      });
+      place(F.f, 0, 0); fade(st, t);
+    }; } },
+
+  { name: 'Finder · look', note: 'The Finder watches the mark go by, its eyes following it, until the mark comes apart and the stars become its eyes.',
+    make(st) { const F = finderStage(st); return (t) => {
+      const u = span(t, A0, 3.6, sine), mx = lerp(-180, 170, u) * (1 - span(t, 3.4, 3.9)) + lerp(170, 0, span(t, 3.4, 3.9)) * 0;
+      const back = span(t, 3.6, 4.4), x0 = lerp(-180, 150, u), y0 = -120 + 30 * Math.sin(Math.PI * u);
+      const ax = lerp(x0, 0, back), ay = lerp(y0, -100, back);
+      place(st.arena, ax, ay, .7);
+      const split = span(t, 4.3, 4.5, sine); st.arena.style.opacity = String(1 - split);
+      // the eyes look toward the mark
+      const lx = clamp(ax / 30, -4, 4), ly = clamp((ay + 20) / 40, -3, 3);
+      F.eyes.forEach((e) => e.style.transform = `translate(${lx}px, ${ly}px) scaleY(${1 - span(t, 5.2, 5.5)})`);
+      F.stars.forEach((x, k) => {
+        const v = span(t, 4.4, 5.5), sx = ax + (k ? 1 : -1) * MSTAR * .7;
+        const [ex, ey] = EYES[k];
+        place(x, lerp(sx, ex, v), lerp(ay, ey, v), lerp(MS * .7, 1, v)); x.style.opacity = String(split); ink(x, span(v, .5, 1));
+      });
+      place(F.f, 0, 0); fade(st, t);
+    }; } },
+
+  { name: 'Finder · orbit', note: 'The two stars come round from behind the face, one each side, circle it once and ease into its eyes.',
+    make(st) { const F = finderStage(st); st.arena.style.display = 'none'; return (t) => {
+      F.stars.forEach((x, k) => {
+        const u = clamp((t - A0) / 4.6), e = 1 - (1 - u) ** 4, th = Math.PI + k * Math.PI + TAU * (1 - (1 - u) ** 3);
+        const r = 150 * 4.1 * u ** .6 * (1 - u) ** 2, z = Math.cos(th);
+        const [ex, ey] = EYES[k];
+        place(x, Math.sin(th) * r + ex * e, -z * r * .2 + ey * e, lerp(1.3, 1, e) * (1 + .25 * z * (1 - e)));
+        x.style.zIndex = z < 0 && u < .9 ? 0 : 4; ink(x, span(u, .7, 1));
+      });
+      F.eyes.forEach((e) => e.style.transform = `scaleY(${1 - span(t, 4.8, 5.4)})`);
+      place(F.f, 0, 0); fade(st, t);
+    }; } },
+);
+
+const V = [
+  { name: 'Original', note: 'The first cut: a fast spiral, spinning mark, wobble and a pulse ring.', orig: true,
+    make(st) {
+      const ring = st.add('<div class="ring"></div>');
+      return (t) => {
+        t %= 7;
+        const into = span(t, 0, 3.2, cubic), out = span(t, 4.6, 7, cubic), k = into * (1 - out);
+        const r = 135 * (1 - k), th = -TAU * (2.2 * cubic(clamp(t / 3.2)) + 1.8 * cubic(clamp((t - 4.6) / 2.4))) + .6;
+        const fx = -Math.cos(th) * r, fy = -Math.sin(th) * r * .42, mx = Math.cos(th) * r, my = Math.sin(th) * r * .42;
+        const depth = Math.sin(th), fs = 1 + .25 * k - .08 * depth * (1 - k), dockW = 150 * fs * .425;
+        const ms = (1 + .12 * depth) * (1 - k) + (dockW / 110) * k;
+        st.folder.style.transform = `translate(${fx}px, ${fy}px) scale(${fs}) rotate(${(1 - k) * Math.sin(th) * 8}deg)`;
+        st.arena.style.transform = `translate(${mx * (1 - k) + fx * k}px, ${my * (1 - k) + (fy + 150 * fs * .15) * k}px) rotate(${(1 - k) * th * 57.3 * .5}deg) scale(${ms})`;
+        st.arena.style.zIndex = depth > 0 || k > .5 ? 2 : 0;
+        st.printed.style.opacity = String(span(k, .85, 1, sine));
+        st.arena.style.color = `color-mix(in srgb, var(--folder-mark) ${Math.round(span(k, .55, 1, cubic) * 100)}%, var(--ink))`;
+        const pulse = clamp((t - 3.25) / 1.1);
+        Object.assign(ring.style, { opacity: t > 3.25 && t < 4.4 ? (1 - pulse) * .5 : 0, transform: `translate(${fx}px, ${fy}px) scale(${1 + pulse * 26})` });
+      };
+    } },
+
+  { name: 'Arc', note: 'One slow shared curve, a little over a quarter turn. The folder, heavier, moves less.',
+    make: (st) => (t) => {
+      const g = span(t, A0, A1), th = -2.55 + 1.1 * sine(clamp((t - A0) / (A1 - A0))), r = 190 * (1 - g);
+      const vx = Math.cos(th) * r, vy = Math.sin(th) * r * .55, fx = -.3 * vx, fy = -.3 * vy;
+      place(st.folder, fx, fy); place(st.arena, fx + vx, fy + vy + DOCK_Y * g, lerp(1, DOCK_S, g)); finish(st, t);
+    } },
+
+  { name: 'Slide', note: 'A straight line in from the left, level with the printed mark. Nothing else moves.',
+    make: (st) => (t) => {
+      const g = span(t, A0, A1);
+      place(st.folder, 40 * (1 - g), 0); place(st.arena, lerp(-170, 0, g), DOCK_Y, lerp(1, DOCK_S, g)); finish(st, t);
+    } },
+
+  { name: 'Set down', note: 'Lowered from above onto the face, its shadow tightening as it lands, like placing a sticker.',
+    make(st) {
+      st.arena.querySelector('svg').style.filter = 'drop-shadow(0 var(--sy, 20px) var(--sb, 14px) #0000004d)';
+      return (t) => {
+        const g = span(t, A0, A1, outExpo);
+        place(st.folder, 0, 0);
+        place(st.arena, 0, lerp(-150, DOCK_Y, g), lerp(1.5, 1, g) * DOCK_S * lerp(1.4, 1, g));
+        st.arena.style.setProperty('--sy', `${lerp(26, 0, g)}px`); st.arena.style.setProperty('--sb', `${lerp(18, 0, g)}px`);
+        finish(st, t);
+      };
+    } },
+
+  { name: 'Focus', note: 'Starts large and soft in front of the folder, coming into focus as it settles into place.',
+    make: (st) => (t) => {
+      const g = span(t, A0, A1 + .3, sine);
+      place(st.folder, 0, 0);
+      place(st.arena, lerp(-20, 0, g), lerp(-14, DOCK_Y, g), lerp(2.2, DOCK_S, g));
+      st.arena.style.filter = `blur(${lerp(6, 0, g).toFixed(2)}px)`;
+      st.arenaAlpha = lerp(.5, 1, g); finish(st, t);
+    } },
+
+  { name: 'Meet', note: 'Equal partners: both travel the same distance from opposite sides and meet in the middle.',
+    make: (st) => (t) => {
+      const g = span(t, A0, A1);
+      place(st.folder, lerp(110, 0, g), 0); place(st.arena, lerp(-130, 0, g), DOCK_Y, lerp(1, DOCK_S, g)); finish(st, t);
+    } },
+
+  { name: 'Trace', note: 'The mark is drawn as a line while it travels, and only fills once it is in place.',
+    make(st) {
+      st.arena.innerHTML = `<svg class="m" viewBox="0 0 150.4 89"><path class="fill" d="${MARK}" fill="currentColor" fill-rule="evenodd" opacity="0"/>
+        <path class="line" d="${MARK}" fill="none" stroke="currentColor" stroke-width="1.4" pathLength="1" stroke-dasharray="1 1"/></svg>`;
+      const fill = st.arena.querySelector('.fill'), line = st.arena.querySelector('.line');
+      return (t) => {
+        const g = span(t, A0, A1), d = span(t, .4, A1 - .4, sine), f = span(t, A1 - .5, A1 + .3, sine);
+        place(st.folder, 0, 0); place(st.arena, lerp(-150, 0, g), lerp(-70, DOCK_Y, g), lerp(1, DOCK_S, g));
+        line.style.strokeDashoffset = String(1 - d); line.style.strokeWidth = String(lerp(1.4, 1.4 / DOCK_S, g));
+        line.style.opacity = String(1 - f); fill.style.opacity = String(f);
+        finish(st, t);
+      };
+    } },
+
+  { name: 'Orbit once', end: 5.9, note: 'One slow lap in depth: it passes behind the folder, comes round the front and settles.',
+    make: (st) => (t) => {
+      const u = clamp((t - A0) / (A1 + .4 - A0)), th = Math.PI * .5 + TAU * sine(u), r = 165 * (1 - glide(u));
+      const x = Math.sin(th) * r, z = Math.cos(th), y = -Math.cos(th) * r * .16;
+      place(st.folder, 0, 0);
+      place(st.arena, x, y + DOCK_Y * glide(u), lerp(1 + .12 * z, DOCK_S, glide(u)));
+      st.arena.style.zIndex = z < -.05 && u < .9 ? 0 : 2; st.folder.style.zIndex = 1;
+      st.arenaAlpha = lerp(.55 + .45 * (z + 1) / 2, 1, glide(u)); finish(st, t, { from: 4.5 });
+    } },
+
+  { name: 'Behind · half lap', note: 'Starts hidden behind the folder, swings out to one side and round to the front, and settles.',
+    make: (st) => (t) => orbitFrom(st, t, { laps: .5, R: 170 }) },
+
+  { name: 'Behind · lap and a half', note: 'Out from behind, a full slow lap around, then round to the front and in.',
+    make: (st) => (t) => orbitFrom(st, t, { laps: 1.5, R: 165, end: A1 + 3.4, soft: true }), P: 14, keep: true },
+
+  { name: 'Behind · over the top', note: 'Rises from behind the folder, arcs over its top edge and comes down into place.',
+    make: (st) => (t) => orbitFrom(st, t, { laps: .5, R: 120, lift: -95, tilt: .3 }) },
+
+  { name: 'Behind · wide', note: 'A wider, flatter swing from behind, the mark growing as it nears and shrinking as it lands.',
+    make: (st) => (t) => orbitFrom(st, t, { laps: .5, R: 185, tilt: .08, grow: .3 }) },
+
+  { name: 'Register', note: 'Two offset impressions, like a print out of register, slide together until they align.',
+    make(st) {
+      const twin = st.add(`<div class="b arena"><svg class="m" viewBox="0 0 150.4 89" fill="currentColor"><path fill-rule="evenodd" d="${MARK}"/></svg></div>`);
+      twin.style.color = 'var(--folder-mark)';
+      return (t) => {
+        const g = span(t, A0, A1 + .2);
+        place(st.folder, 0, 0);
+        const s = lerp(1.25, 1, span(t, A0, A1 - 1)) * DOCK_S;
+        place(st.arena, lerp(-38, 0, g), lerp(-22, DOCK_Y, span(t, A0 - .3, A1 - 1)), s);
+        place(twin, lerp(38, 0, g), lerp(18, DOCK_Y, span(t, A0 - .3, A1 - 1)), s);
+        twin.style.opacity = String(.85 * (1 - span(t, 4.6, 5.4, sine)));
+        st.arenaAlpha = .9; finish(st, t);
+      };
+    } },
+
+  { name: 'Zoom', note: 'The mark fills the frame first, then steps back as the folder comes forward to meet it.',
+    make: (st) => (t) => {
+      const g = span(t, A0, A1 + .2);
+      place(st.folder, 0, lerp(-DOCK_Y * 3.6, 0, g), lerp(3.6, 1, g));
+      st.folder.style.opacity = String(span(t, A0 + .2, A0 + 1.4, sine));
+      place(st.arena, 0, DOCK_Y * lerp(0, 1, g), lerp(2.2, DOCK_S, g)); finish(st, t);
+    } },
+
+  { name: 'Drag and drop', end: 6.6, note: 'What the app does: the pointer picks up the mark and drops it onto the folder.',
+    make(st) {
+      const cur = st.add(`<div class="b cursor"><svg viewBox="0 0 22 32"><path d="M2 2v24l6-6 4 9 4-2-4-9h8z" fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>`);
+      return (t) => {
+        const g = span(t, A0 + .3, A1 - .2), hover = span(t, A1 - .9, A1 - .5) * (1 - span(t, A1, A1 + .4));
+        const mx = lerp(-150, 0, g), my = lerp(-120, DOCK_Y, g);
+        place(st.folder, 40, 20);
+        st.folder.querySelector('img').style.filter = `drop-shadow(0 10px 18px #00000033) brightness(${1 - .18 * hover})`;
+        place(st.arena, mx + 40, my + 20, lerp(.8, DOCK_S, span(t, A1 - .6, A1 + .1)));
+        st.arena.style.zIndex = 2;
+        const cx = mx + 40 + 18 + lerp(-60, 0, span(t, .2, A0 + .3)) + 120 * span(t, A1 + .3, A1 + 1.6);
+        const cy = my + 20 + 12 + lerp(-40, 0, span(t, .2, A0 + .3)) + 80 * span(t, A1 + .3, A1 + 1.6);
+        place(cur, cx, cy); cur.style.opacity = String(1 - span(t, A1 + 1.2, A1 + 2));
+        finish(st, t, { from: 4.5 });
+      };
+    } },
+
+  { name: 'Settle', note: 'Close to begin with, nearly in place; it drifts the last short distance in a long, slow ease.',
+    make: (st) => (t) => {
+      const g = span(t, A0 - .4, A1 + .6, outExpo);
+      place(st.folder, 0, 0); place(st.arena, lerp(-44, 0, g), lerp(-36, DOCK_Y, g), lerp(1.12, 1, g) * DOCK_S);
+      st.arenaAlpha = span(t, .2, 1.6, sine); finish(st, t, { from: 4.4 });
+    } },
+];
+
+const grid = document.getElementById('grid');
+V.splice(1, 0, ...FINDER);
+V.forEach((v, i) => {
+  if (ONLY && String(i) !== ONLY) return;
+  const tile = Object.assign(document.createElement('div'), { className: `pane tile${v.orig ? ' orig' : ''}` });
+  tile.innerHTML = `<div class="art" role="img" aria-label="${v.name}: the Are.na mark joins the mac.are.na folder"><div class="in">
+      <div class="b folder"><img src="folder-blank.svg?v=silver2" alt=""><img class="printed" src="folder.svg?v=silver2" alt=""></div>
+      <div class="b arena"><svg class="m" viewBox="0 0 150.4 89" fill="currentColor"><path fill-rule="evenodd" d="${MARK}"/></svg></div></div></div>
+    <p class="cap"><b>${v.orig ? '' : `<i>${i}</i>`}${v.name}</b>${v.note}</p>`;
+  grid.append(tile);
+  const art = tile.querySelector('.art'), inner = tile.querySelector('.in');
+  const fit = () => art.style.setProperty('--k', art.clientWidth / 440);
+  new ResizeObserver(fit).observe(art); fit();
+  const st = { in: inner, folder: inner.querySelector('.folder'), printed: inner.querySelector('.printed'), arena: inner.querySelector('.arena'),
+    add: (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); const el = t.content.firstChild; inner.append(el); return el; } };
+  st.folder.style.zIndex = 1; st.arena.style.zIndex = 2; st.P = v.P; st.keep = v.keep;
+  const frame = v.make(st), t0 = performance.now(), from = v.from ?? 0;
+  // every loop is seamless: it plays forward to the docked pose, holds, then plays back to its first frame, so the end is the start.
+  // (The original is a closed cycle by itself.)
+  const loop = (now) => { const e = (now - t0) / 1000; frame(still ? Number(T ?? 6) % (v.P ?? P) : from + e % ((v.orig ? 7 : v.P ?? P) - from)); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>

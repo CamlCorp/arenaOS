@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mac.are.na · Drop it in Are.na</title>
-<meta name="description" content="Drag, screenshot or record anything on your Mac, and connect it to an Are.na channel.">
+<meta name="description" content="Drag, screenshot, or record anything on your Mac, and connect it to an Are.na channel.">
 <link rel="icon" href="../favicon.svg?v=silver2" type="image/svg+xml">
 <link rel="icon" href="../favicon.png?v=silver2" sizes="32x32">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png?v=silver2">
@@ -15,14 +15,14 @@
   new ones each visit and each time a thing comes back out of the box; none repeats until all have been shown. Drag one in (or drop your own) and the rest of the panel appears.
   The panel is the real one (../app/index.html), so everything in it behaves as in the
   app; this page only swaps what macOS does for it: capture region / window / record work on this page itself.
-  Bottom right, the Mac's Finder face is in the download button: it blinks, faster and harder, until its eyes open as
-  Are.na's stars, then goes back. Pointing at the button (or focusing it) opens them at once, and they stay open.
+  Bottom left, the Mac's Finder face is over the words: it blinks, faster and harder, until its eyes open as
+  Are.na's stars, then goes back. Pointing at it or at the download button (or focusing that) opens them at once, and they stay open.
   Nothing else moves by itself but the two captures: a thing follows the pointer exactly, and glides home if let go outside.
 -->
 <style>
-  :root { color-scheme: light; --camel: brightness(0) invert(.4196); --bg: #fff; --fg: #000; --meta: #6b6b6b; --edge: #00000024; --line: #d6d6d6; }
+  :root { color-scheme: light; --bg: #fff; --fg: #000; --meta: #6b6b6b; --edge: #00000024; --line: #d6d6d6; }
   @media (prefers-color-scheme: dark) {
-    :root { color-scheme: dark; --camel: brightness(0) invert(.651); --bg: #000; --fg: #fff; --meta: #a6a6a6; --edge: #ffffff2b; --line: #4d4d4d; }
+    :root { color-scheme: dark; --bg: #000; --fg: #fff; --meta: #a6a6a6; --edge: #ffffff2b; --line: #4d4d4d; }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--bg); color: var(--fg); }
@@ -33,7 +33,7 @@
   #icon { position: absolute; left: 50%; top: 0; width: 130px; height: 130px; margin: -65px 0 0 -65px; pointer-events: none; }
   #panel { position: absolute; left: 0; right: 0; top: 0; width: min(350px, 100% - 16px); height: 694px; margin: 0 auto; border: 0; border-radius: 10px; z-index: 2;
            background: var(--bg); visibility: hidden; box-shadow: 0 0 0 1px transparent; }
-  .ready #panel { visibility: visible; }
+  .ready #panel { visibility: visible; } .bare #panel { clip-path: inset(46px 0 0); }   /* its header is unseen then: it mustn't cover the icon */
   .moves #panel { transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .15s; }
   /* the open panel's outline, apart from it so it can grow smoothly while the panel is laid out at its new height */
   #edge { position: absolute; left: 0; right: 0; top: 0; width: min(350px, 100% - 16px); height: 694px; margin: 0 auto; border-radius: 10px; z-index: 2; pointer-events: none; }
@@ -43,6 +43,16 @@
   .capturing :is(#panel, #edge) { opacity: 0; pointer-events: none; }
 
   #threads { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; }
+  /* what the box says about the thing pointed at, over what it says by itself. Only :hover shows it */
+  #tips { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
+  #tips p { visibility: hidden; opacity: 0; transition: opacity .5s .25s cubic-bezier(.4, 0, .2, 1), visibility .75s; } #tips p > * { color: transparent; transition: color .4s cubic-bezier(.4, 0, .2, 1); } #tips :is(b, span) { position: absolute; left: 2px; right: 2px; transform: translateY(-50%); background: var(--bg); color: var(--meta); text-align: center; font-weight: normal; }
+  .open #tips { display: none; }
+  #tips b { top: 25%; font-size: 18px; line-height: 26px; } #tips span { top: 75%; font-size: 12px; line-height: 20px; }
+  @media (hover: hover) {
+    .ready.bare:not(.capturing, .grab):has(#o-image:hover:not(.in)) .t-image, .ready.bare:not(.capturing, .grab):has(#o-file:hover:not(.in)) .t-file,
+    .ready.bare:not(.capturing, .grab):has(#o-shot:hover:not(.in)) .t-shot, .ready.bare:not(.capturing, .grab):has(#o-rec:hover:not(.in)) .t-rec { visibility: visible; opacity: 1; }
+    .ready:has(.obj:hover) #tips :is(p, p > *) { transition: none; } .ready:has(.obj:hover) #tips p > * { color: var(--meta); }   /* at once on the way in, a fade on the way out */
+  }
   .open #threads { z-index: 1; }
   .bare footer { z-index: 3; }   /* the panel's unseen lower half is under it */
   /* the drop box's own line: 1px, dashed, --border in app/index.html */
@@ -94,8 +104,6 @@
   h1 { font-size: 15px; line-height: 1.4; }
   footer p { color: var(--meta); max-width: min(250px, 50vw - 211px); }
   footer p a { color: inherit; text-decoration: underline; text-underline-offset: 2px; } footer p a:hover { color: var(--fg); }
-  .camel { position: absolute; left: 24px; top: 24px; z-index: 1; width: 32px; height: 32px; }   /* who made it, in --meta's grey (--camel turns its black into that) */
-  .camel img { display: block; width: 100%; height: 100%; image-rendering: pixelated; filter: var(--camel); }
   footer .r { display: flex; align-items: center; gap: 20px; }
   /* the download: the app icon's folder, in its own silver. Pointed at, it leans open and turns to the pointer, and a sheet comes up with what
      to do next; clicked (.got), the sheet drops in and it shuts, until it's pointed at again. The springs are below (the folder); the versions it was picked
@@ -109,13 +117,15 @@
   .get .tab { left: 0; bottom: calc(var(--h) + 5px); width: 95px; height: 9px; color: #a9a9a9; fill: currentColor; }
   .get .in { left: 0; right: 0; bottom: 0; height: calc(var(--h) + 6px); border-radius: 0 4px 4px; background: #a9a9a9 linear-gradient(#a9a9a9, #6e6e6e); }
   .get .well { inset: 0; clip-path: inset(-170px -90px 1px); }   /* the sheet goes down into the folder, never out of its foot */
-  .get .next { left: 12px; right: 12px; top: 0; height: 150px; padding: 5px 10px; border-radius: 3px; background: #f2f2f2; box-shadow: 0 0 0 1px #0000001f, 0 1px 6px #0003; font-size: 12px; line-height: 19px; }
+  .get .next { left: 12px; right: 12px; top: 0; height: 205px; padding: 5px 10px; border-radius: 3px; background: #f2f2f2; box-shadow: 0 0 0 1px #0000001f, 0 1px 6px #0003; font-size: 12px; line-height: 19px; }
   .get .well > * { position: absolute; display: block; }
   .get .next > span { display: flex; } .get .next > .hd { justify-content: space-between; line-height: 16px; padding-bottom: 6px; }
-  .get .hd span + span, .get .next i { color: #6b6b6b; font-style: normal; } .get .next i { width: 16px; }
+  .get .hd b + span, .get .next i { color: #6b6b6b; font-style: normal; } .get .next i { width: 16px; }
   .get .next .keys { width: 11px; height: 9px; margin: 0 1px 0 5px; align-self: center; filter: none; }
+  .get .next > .by { align-items: flex-end; margin-top: 12px; line-height: 16px; color: #6b6b6b; } .get .by img { width: 36px; height: 36px; margin: 0 1px -2px -2px; image-rendering: pixelated; filter: brightness(0) invert(.4196); }   /* the camel, black, in the same grey */
+  .get:hover:not(.got) .next { pointer-events: auto; }   /* the pointer can go up onto the sheet, to that link */
   .get .dark { left: 0; right: 0; bottom: 0; height: calc(var(--h) + 6px); background: linear-gradient(#0000, #0008 75%); opacity: 0; }
-  .get .front { left: 0; right: 0; top: var(--pad); height: var(--h); transform-origin: 50% 100%; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 5px; border-radius: 4px; background: #c5c5c5 linear-gradient(#d6d6d6, #b3b3b3);
+  .get .front { left: 0; right: 0; top: var(--pad); height: var(--h); transform-origin: 50% 100%; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 4px; background: #c5c5c5 linear-gradient(#d6d6d6, #b3b3b3);
                 box-shadow: inset 0 1px #f7f7f7, 0 -1px 3px #0003; font-weight: bold; text-shadow: 0 1px #fff9; }
   .get .front::before { content: ''; position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(#fff, #fff0 80%); box-shadow: inset 0 2px #fff; opacity: var(--lit, 0); }   /* the light it catches, leaning back */
   .get .front > * { position: relative; }
@@ -124,16 +134,28 @@
   .get .dn { width: 16px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px #fff9); transition: opacity .2s; }
   .get:focus-visible { outline: 0 !important; } .get:focus-visible .front { outline: 2px solid #6f7bff; outline-offset: 2px; }
   /* the face: ../together/dock/ take 2, its sizes as fractions of the icon. It squeezes from its foot */
-  .face { position: relative; display: block; flex: none; width: 40px; height: 40px; transform-origin: 50% 100%; }
+  .face { position: relative; display: block; flex: none; width: 56px; height: 56px; margin: 0 0 8px -3px; transform-origin: 50% 100%; }
   .face > * { position: absolute; display: block; }
   .face img { inset: 0; width: 100%; height: 100%; }
   .face i { width: 3.74%; height: 9.94%; margin: -4.97% 0 0 -1.87%; border-radius: 99px; background: #141414; }
   .face svg { width: 18.1%; height: 20.9%; margin: -10.45% 0 0 -9.05%; color: #141414; fill: currentColor; display: none; }
   /* smaller, and without the arrow, where the full one would reach the open panel, and on a phone */
-  @media (max-width: 1080px) { .get { --h: 44px; width: auto; min-width: 178px; font-size: 15px; } .get .tab { width: 74px; } .get .turn { padding-top: var(--pad); } .get .front { position: relative; top: 0; gap: 10px; padding: 0 14px 0 7px; } .get .dn { display: none; } .face { width: 30px; height: 30px; } }
+  @media (max-width: 1080px) { .get { --h: 44px; width: auto; min-width: 178px; font-size: 15px; } .get .tab { width: 74px; } .get .turn { padding-top: var(--pad); } .get .front { position: relative; top: 0; justify-content: center; } .get .dn { display: none; } .get .say { flex: none; } }
   @media (max-width: 827px) { .get { --pad: 12px; } }
   .face .e1 { left: 27.7%; top: 35.57%; } .face .e2 { left: 68.43%; top: 35.64%; }
-  #stage footer:has(.get:is(:hover, :focus-visible)) { z-index: 10; }   /* the sheet comes up over the files and the panel */
+  /* ?layout=: the words and the folder, set to go with each (plan(), below) */
+  @media (min-width: 828px) {
+    .l-center footer { flex-direction: column; align-items: center; gap: 0; text-align: center; }
+    .l-center .face { margin: 0 auto 6px; } .l-center footer p { max-width: 340px; margin-bottom: 8px; }
+    .l-right footer { top: 24px; display: block; pointer-events: none; } .l-right footer > div:not(.r) { width: 250px; } .l-right footer :is(a, .face) { pointer-events: auto; }
+    .l-right footer .r { position: absolute; right: 0; bottom: 0; } .l-right .get { width: 330px; }
+    .l-desktop footer { inset: 0; align-items: center; justify-content: flex-start; gap: 12px; height: 44px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+    .l-desktop footer > div:not(.r) { display: flex; gap: 16px; align-items: baseline; white-space: nowrap; } .l-desktop footer p { max-width: none; } .l-desktop .face { width: 28px; height: 28px; margin: 0 -6px 0 0; align-self: center; }
+    .l-desktop footer .r { position: absolute; left: 50%; top: calc(100dvh - 24px); transform: translate(-50%, -100%); }
+    .l-row footer { display: grid; grid-template-columns: 1fr auto 1fr; } .l-row footer > div:not(.r) { grid-column: 2; position: relative; padding-left: 68px; } .l-row .face { position: absolute; left: 0; top: 2px; margin: 0; } .l-row footer p { max-width: 340px; } .l-row footer .r { justify-self: end; }
+  }
+  .ready footer { transition: z-index 0s .5s; }   /* and stays over them until it's back down */
+  #stage footer:has(.get:is(:hover, :focus-visible)) { z-index: 10; transition: none; }   /* the sheet comes up over the files and the panel */
   footer :focus-visible { outline: 2px solid #6f7bff; outline-offset: 2px; }
 
   /* ---------- capturing this page, as macOS does the screen ---------- */
@@ -153,7 +175,6 @@
     .open .obj:not(.held) { opacity: 0; pointer-events: none; }
     footer { left: 16px; right: 16px; bottom: 16px; gap: 16px; }
     footer p { font-size: 12px; max-width: 190px; }
-    .camel { left: 16px; top: 16px; width: 28px; height: 28px; } .tight.open .camel { visibility: hidden; }   /* the panel needs the top */
   }
   @media (max-width: 359px) { #stage.open { min-height: 604px; } footer { align-items: center; } footer p { display: none; } }
 </style>
@@ -162,7 +183,6 @@
 </head>
 <body>
 <main id="stage">
-  <a class="camel" href="https://c-a-m-e-l.org/" target="_blank" rel="noopener" aria-label="Made by CAMEL"><img src="../camel.webp" alt="" draggable="false"></a>
   <img id="icon" src="../icon-grey.png?v=silver2" alt="" draggable="false">
 
   <button class="obj file" id="o-image" ><span class="pic"><img alt="" draggable="false"></span><span class="nm"></span></button>
@@ -173,13 +193,14 @@
   <svg id="threads" aria-hidden="true"></svg>
   <iframe id="panel" src="../app/index.html" title="The mac.are.na panel, with sample channels"></iframe>
   <div id="edge"></div>
+  <div id="tips" aria-hidden="true"></div>
 
   <footer>
-    <div><h1>mac.are.na</h1><p><span id="say">Drag, screenshot or record anything on your Mac into Are.na.</span> Unofficially built with <a href="https://www.are.na" target="_blank" rel="noopener">Are.na</a>.</p></div>
+    <div><span class="face" id="face" aria-hidden="true"><img src="media/finder-blank.webp" alt="" draggable="false"><i class="e1"></i><i class="e2"></i><svg class="e1" viewBox="0 0 77 89"><path d="M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z"/></svg><svg class="e2" viewBox="0 0 77 89"><path d="M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z"/></svg></span><h1>mac.are.na</h1><p>Drag, screenshot, or record anything on your Mac into Are.na. Unofficially built with <a href="https://www.are.na" target="_blank" rel="noopener">Are.na</a>.</p></div>
     <div class="r"><a class="get" href="https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-arm64.dmg" draggable="false">
       <span class="turn"><span class="back"><svg class="tab" viewBox="0 0 95 9" preserveAspectRatio="none" aria-hidden="true"><path d="M0 9V5Q0 0 5 0H82Q87 0 90 3L95 8V9Z"/></svg><span class="in"></span></span>
-      <span class="well" aria-hidden="true"><span class="next"><span class="hd"><span>mac.are.na</span><span>v1.0.2</span></span><span><i>1</i>Open the download</span><span><i>2</i>Drag to Applications</span><span><i>3</i>Start with<svg class="keys" viewBox="0 0 142 117"><path d="M71 0L142 71H107V117H36V71H0Z"/></svg>⌘A</span></span><span class="dark"></span></span>
-      <span class="front"><span class="face" id="face" aria-hidden="true"><img src="media/finder-blank.webp" alt="" draggable="false"><i class="e1"></i><i class="e2"></i><svg class="e1" viewBox="0 0 77 89"><path d="M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z"/></svg><svg class="e2" viewBox="0 0 77 89"><path d="M38.5 0C37.25 0 36.04 1.32 35.81 2.92L32.08 29.39C31.86 31 30.44 31.83 28.93 31.22L4.14 21.35C2.63 20.75 0.89 21.13 0.26 22.19C-0.36 23.25 0.17 24.95 1.45 25.95L22.3 42.33C23.57 43.33 23.57 44.97 22.3 45.97L1.45 62.36C0.17 63.36 -0.36 65.15 0.26 66.34C0.89 67.53 2.63 68.01 4.14 67.4L28.7 57.54C30.21 56.93 31.62 57.76 31.83 59.37L35.37 86.06C35.59 87.67 36.99 88.98 38.49 88.98C40.01 88.98 41.41 87.67 41.63 86.06L45.17 59.37C45.38 57.76 46.79 56.93 48.3 57.54L72.86 67.4C74.37 68.01 76.11 67.53 76.74 66.34C77.36 65.15 76.83 63.36 75.55 62.36L54.7 45.97C53.43 44.97 53.43 43.33 54.7 42.33L75.55 25.95C76.83 24.95 77.36 23.25 76.74 22.19C76.11 21.13 74.37 20.75 72.86 21.35L48.07 31.22C46.56 31.83 45.14 31 44.92 29.39L41.19 2.92C40.96 1.32 39.75 0 38.5 0z"/></svg></span><span class="say">Download for Mac</span><svg class="dn" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 1.5v16M2.5 12 8 17.5 13.5 12"/></svg></span></span>
+      <span class="well" aria-hidden="true"><span class="next"><span class="hd"><b>mac.are.na</b><span>v1.0.3</span></span><span><i>1</i>Open the download</span><span><i>2</i>Sign in with&nbsp;<b>Are.na</b></span><span><i>3</i>Start with<svg class="keys" viewBox="0 0 142 117"><path d="M71 0L142 71H107V117H36V71H0Z"/></svg>⌘A</span><span class="by"><img src="../camel.webp" alt="" draggable="false"><b class="to">CAMEL</b></span></span><span class="dark"></span></span>
+      <span class="front"><span class="say">Download for Mac</span><svg class="dn" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 1.5v16M2.5 12 8 17.5 13.5 12"/></svg></span></span>
     </a></div>
   </footer>
 </main>
@@ -254,6 +275,8 @@
     line.setAttribute('class', 'line'); g.append(line); $('threads').append(g);
     return Object.assign(o, { el: $('o-' + o.id), g, line, x: 0, y: 0, hx: 0, hy: 0, go: null });
   });
+  const hint = (tip) => { const [name, ...more] = tip.split('|'); return `<b>${name}</b><span>${more.filter(Boolean).join(' · ')}</span>`; };
+  $('tips').innerHTML = THINGS.map((o) => `<p class="t-${o.id}">${hint(o.tip)}</p>`).join('');
   const dealt = Promise.all(THINGS.map(fresh));
   // where they are, new on every load: each has a shuffled list of places anywhere on the page (as fractions of it),
   // and takes the first that's free. The list is kept, so resizing the window doesn't reshuffle them
@@ -273,9 +296,9 @@
   }
   setInterval(() => { const t = Math.floor(performance.now() / 1000) % 60; $('clock').textContent = '0:' + String(t).padStart(2, '0'); }, 500);
 
-  // ---------- the face on the download button: a Mac's eyes, then Are.na's ----------
+  // ---------- the face over the words: a Mac's eyes, then Are.na's ----------
   {
-    const face = $('face'), get = face.closest('.get'), eyes = face.querySelectorAll('i'), stars = face.querySelectorAll('svg');
+    const face = $('face'), get = document.querySelector('.get'), eyes = face.querySelectorAll('i'), stars = face.querySelectorAll('svg');
     const clamp = (x) => Math.min(1, Math.max(0, x)), glide = (x) => x * x * x * (x * (6 * x - 15) + 10), sine = (x) => (1 - Math.cos(Math.PI * x)) / 2;
     const span = (t, a, b, f = glide) => f(clamp((t - a) / (b - a)));
     // seconds: quicker, harder blinks, the last one (LAST) opening as stars (OPEN); a slow one (BACK to END) gives the eyes back
@@ -300,8 +323,8 @@
       else if (on && t > BACK) t = OPEN;                 // it was closing them: open them again
       else if (!on && t >= HOLD && t < BACK) t = BACK;   // left: straight back to the Mac's
     };
-    const check = () => point(get.matches(':hover, :focus-visible'));
-    for (const e of ['pointerenter', 'pointerleave', 'focus', 'blur']) get.addEventListener(e, check);
+    const check = () => point(get.matches(':hover, :focus-visible') || face.matches(':hover'));
+    for (const e of ['pointerenter', 'pointerleave', 'focus', 'blur']) for (const n of [get, face]) n.addEventListener(e, check);
     const tick = (now) => {
       const dt = Math.min(.05, (now - then) / 1000); then = now;
       if (!calm.matches) {
@@ -314,11 +337,13 @@
     calm.addEventListener('change', still); still(); requestAnimationFrame(tick);
     // clicked: it shuts, and stays shut until the pointer has left and come back
     get.addEventListener('click', () => get.classList.add('got'));
+    // the camel's site, on the sheet: a link can't be in a link, so it's opened from here, and nothing is downloaded
+    get.querySelector('.to').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open('https://c-a-m-e-l.org/', '_blank', 'noopener'); });
     for (const e of ['pointerenter', 'pointerleave', 'blur']) get.addEventListener(e, () => get.classList.remove('got'));
 
     // ---------- the folder: the front leans open, the sheet comes up on its own spring, and it all turns to the pointer ----------
     const q = (c) => get.querySelector(c), turn = q('.turn'), front = q('.front'), dark = q('.dark'), dn = q('.dn'), rand = (a, b) => a + Math.random() * (b - a);
-    const sheet = { el: q('.next'), p: 0, v: 0, dx: 0, tilt: 0 }, RISE = 80, LATE = .05;
+    const sheet = { el: q('.next'), p: 0, v: 0, dx: 0, tilt: 0 }, RISE = 138, LATE = .05;
     const lid = { p: 0, v: 0 }, yaw = { p: 0, v: 0 }, STEP = 1 / 240;
     let state = 'rest', since = 0, aim = 0, pad = 26, run = false, last = 0, left = 0;
     const spring = (o, to, a, c) => { o.v += (a * (to - o.p) - c * o.v) * STEP; o.p += o.v * STEP; };
@@ -362,14 +387,44 @@
     new MutationObserver(look).observe(get, { attributes: true, attributeFilter: ['class'] });
   }
 
-  let w, app, W = 0, H = 0, cy = 0, moving = false, held = null, capturing = false;
+  let w, app, W = 0, H = 0, cx = 0, cy = 0, moving = false, held = null, capturing = false;
   const bare = () => stage.classList.contains('bare');
-  const IDLE = 'Drag anything in|Files, screenshots, recordings';
-  let tipNow = IDLE;                                     // what the box says; the app blanks it when the pointer leaves a button
-  const say = (tip) => { tipNow = tip || IDLE; if (w && bare() && !app.tip) w.setDzLabel({ dataset: { tip: tipNow } }); };
-  setInterval(() => { if (w && bare() && !capturing && !app.tip && !w.$('dzlabel').classList.contains('show')) say(tipNow); }, 1200);
+  const grab = (on) => { for (const e of [stage, w?.document.documentElement]) e?.classList.toggle('grab', on); };   // one of the things is being dragged
 
   // ---------- where things go ----------
+  // ?layout=center, right, desktop or row lines things up instead of scattering them (../../design/layouts/ shows them all). Wide windows only
+  const PLAN = ['center', 'right', 'desktop', 'row'].find((n) => n === new URLSearchParams(location.search).get('layout'));
+  if (PLAN) stage.classList.add('l-' + PLAN);
+  const T = Object.fromEntries(THINGS.map((o) => [o.id, o])), within = (v, m) => Math.max(-m, Math.min(m, v));
+  // how big the things are, where the box is (its middle, and its height), and what's free for the panel: from head down to low
+  function plan() {
+    const low = (PLAN === 'center' ? document.querySelector('footer').offsetTop : H - 100) - 12, head = PLAN === 'desktop' ? 44 : 0;
+    const k = PLAN === 'desktop' ? Math.min(1, (H - 142) / 600) : Math.min(1, H / 860), at = { cx: W / 2, cy: H / 2, dz: 330, head, low };
+    stage.style.setProperty('--k', k.toFixed(3)); for (const o of [T.shot, T.rec]) o.el.style.setProperty('--big', (k * .95).toFixed(3));
+    if (PLAN === 'right') at.cx = W - 24 - 165;
+    if (PLAN === 'center') at.cy = Math.min(H / 2, low - 4 - 165);
+    if (PLAN === 'row' && bare()) { const under = H - 156 - 146 * k - 84; at.dz = Math.min(330, under - 100); at.cy = under - at.dz / 2; }   // the box, above the row and its lines
+    return at;
+  }
+  // puts a thing's picture (not its name or Stop bar) with its middle at x, y, and its line at a spot on the box's side
+  function put(o, x, y, ax, ay) { o.hx = x - o.w / 2; o.hy = y - o.mid; o.aim = [ax, ay]; }
+  function lineUp() {
+    const foot = H - 100, left = box.left, level = (y) => within((y - cy) / 165, .85);   // level: straight across, as far as the box reaches
+    if (PLAN === 'right') {                              // two columns, stepped, so each line has a clear way to the box
+      const far = 24 + (left - 24) * .3, by = 24 + (left - 24) * .68, step = Math.min(150, (foot - 30 - H / 2 - (T.rec.h - T.rec.mid)) / 1.5);
+      [[T.image, far], [T.shot, by], [T.file, far], [T.rec, by]].forEach(([o, x], i) => { const y = cy + (i - 1.5) * step; put(o, x, y, -1, level(y)); });
+    } else if (PLAN === 'desktop') {                     // down the right edge, as Finder does
+      const x = Math.min(W - 24, W / 2 + 800) - Math.max(T.shot.w, T.rec.w) / 2, all = [T.image, T.file, T.shot, T.rec], gap = Math.min(34, (H - 24 - 64 - all.reduce((n, o) => n + o.h, 0)) / 3);
+      let y = 64; for (const o of all) { put(o, x, y + o.mid, 1, within((y + o.mid - cy) / 330, .85)); y += o.h + gap; }
+    } else if (PLAN === 'row' && bare()) {               // along the bottom, standing on one line
+      const base = foot - 56, d = Math.min(260, (W - 250) / 3);
+      [T.image, T.shot, T.rec, T.file].forEach((o, i) => put(o, cx + (i - 1.5) * d, base - o.mid, (i - 1.5) * .6, 1));
+    } else {                                             // two and two, level with each other
+      const d = Math.min(430, W / 2 - 130), r = Math.min(130, foot - 20 - H / 2 - (T.rec.h - T.rec.mid));
+      put(T.image, cx - d, H / 2 - r, -1, level(H / 2 - r)); put(T.file, cx - d, H / 2 + r, -1, level(H / 2 + r));
+      put(T.shot, cx + d, H / 2 - r, 1, level(H / 2 - r)); put(T.rec, cx + d, H / 2 + r, 1, level(H / 2 + r));
+    }
+  }
   function boxRect() {                                   // the drop area when it's empty, the whole panel once it's open
     const p = panel.getBoundingClientRect(); if (!bare()) return p;
     const d = w.$('dropzone').getBoundingClientRect(); return new DOMRect(p.x + d.x, p.y + d.y, d.width, d.height);
@@ -377,9 +432,9 @@
   let box = new DOMRect(), laid = '';
   // a straight line from a thing at x, y: from just outside it to just outside the box
   function arrow(o, x, y) {
-    const mx = x + o.w / 2, my = y + o.h / 2, bw = box.width / 2, bh = Math.min(box.height, 330) / 2;
+    const mid = o.mid || o.h / 2, mx = x + o.w / 2, my = y + mid, bw = box.width / 2, bh = Math.min(box.height, 330) / 2;
     const ax = box.left + bw + o.aim[0] * bw, ay = cy + o.aim[1] * bh, dx = ax - mx, dy = ay - my;
-    const out = Math.min((o.w / 2 + 12) / (Math.abs(dx) || 1), (o.h / 2 + 12) / (Math.abs(dy) || 1));
+    const out = Math.min((o.w / 2 + 12) / (Math.abs(dx) || 1), ((dy < 0 ? mid : o.h - mid) + 12) / (Math.abs(dy) || 1));
     const on = Math.min(((dx > 0 ? ax - box.left : box.right - ax) + 10) / (Math.abs(dx) || 1), ((dy > 0 ? ay - box.top : box.bottom - ay) + 10) / (Math.abs(dy) || 1));
     if (out + on >= 1) return null;
     const x0 = mx + dx * out, y0 = my + dy * out, x1 = ax - dx * on, y1 = ay - dy * on, lx = x1 - x0, ly = y1 - y0;
@@ -390,6 +445,7 @@
     const x = l.x0 + (l.x1 - l.x0) * t, y = l.y0 + (l.y1 - l.y0) * t;
     return x > b.x - 8 && x < b.x + b.w + 8 && y > b.y - 8 && y < b.y + b.h + 8;
   });
+  const iconSize = (room) => Math.max(.4, Math.min(1, (room - 28) / 108));   // over the open panel: as big as it was, or as there's room for (it's 108px of its 130)
   function scatter(small) {
     const open = !bare(), foot = [...document.querySelector('footer').children].map((n) => { const f = n.getBoundingClientRect(), b = stage.getBoundingClientRect(); return { x: f.x - b.x, y: f.y - b.y, w: f.width, h: f.height + 24 }; });
     foot[1].w = W - foot[1].x;                           // and whatever sits in the corner after it
@@ -402,56 +458,68 @@
       });
       return;
     }
-    const ic = open ? { x: W / 2 - 26, y: box.y / 2 - 26, w: 52, h: 52 } : { x: W / 2 - 54, y: box.y / 2 - 54, w: 108, h: 108 };
-    const mid = { x: box.left, y: box.top, w: box.width, h: box.height }, cam = { x: 24, y: 24, w: 32, h: 32 }, L = Math.max(20, W / 2 - 800), R = Math.min(W - 20, W / 2 + 800), done = [];
-    for (const o of spots) {
-      const fits = (x, y, gap, lines) => {
-        const me = { x, y, w: o.w, h: o.h };
-        if (near(me, mid, gap * 1.8) || near(me, ic, gap / 2) || near(me, cam, gap / 2) || foot.some((f) => near(me, f, gap / 2)) || done.some((d) => near(me, d, gap))) return false;
-        if (!lines) return true;
-        const l = arrow(o, x, y);
-        return l && !crosses(l, ic) && !crosses(l, cam) && !done.some((d) => crosses(l, d) || crosses(d.line, me));
-      };
-      // opening the panel moves only what it would cover
-      const all = o.tries.map(([u, v]) => [L + u * (R - L - o.w), 20 + v * (H - 40 - o.h)]); if (open && o.free) all.unshift(o.free);
-      let at; for (const [gap, lines] of [[26, 1], [14, 1], [14, 0], [5, 0]]) if ((at = all.find(([x, y]) => fits(x, y, gap, lines)))) break;
-      [o.hx, o.hy] = at || all[0]; if (!open) o.free = [o.hx, o.hy];
-      done.push({ x: o.hx, y: o.hy, w: o.w, h: o.h, line: arrow(o, o.hx, o.hy) });
-    }
+    const is = 108 * iconSize(box.y), ic = open ? { x: W / 2 - is / 2, y: box.y / 2 - is / 2, w: is, h: is } : { x: W / 2 - 54, y: box.y / 2 - 54, w: 108, h: 108 };
+    const mid = { x: box.left, y: box.top, w: box.width, h: box.height }, L = Math.max(20, W / 2 - 800), R = Math.min(W - 20, W / 2 + 800);
+    // one way to place all four: who goes first and where each starts in its list depend on n
+    const deal = (n) => {
+      const done = [], order = spots.map((_, i) => spots[(i + n) % 4]); if (n & 4) order.reverse();
+      let cost = 0;
+      for (const o of order) {
+        const fits = (x, y, gap, lines) => {
+          const me = { x, y, w: o.w, h: o.h };
+          if (near(me, mid, gap * 1.8) || near(me, ic, gap / 2) || foot.some((f) => near(me, f, gap / 2)) || done.some((d) => near(me, d, gap))) return false;
+          if (!lines) return true;
+          const l = arrow(o, x, y);
+          return l && !crosses(l, ic) && !done.some((d) => crosses(l, d) || crosses(d.line, me));
+        };
+        // opening the panel moves only what it would cover
+        const all = o.tries.map((_, i) => o.tries[(i + n * 41) % o.tries.length]).map(([u, v]) => [L + u * (R - L - o.w), 20 + v * (H - 40 - o.h)]); if (open && o.free) all.unshift(o.free);
+        let at; for (const [gap, lines, c] of [[26, 1, 0], [14, 1, 0], [14, 0, 1], [5, 0, 2]]) if ((at = all.find(([x, y]) => fits(x, y, gap, lines)))) { cost += c; break; }
+        if (!at) { at = all[0]; cost += 100; }
+        done.push({ o, x: at[0], y: at[1], w: o.w, h: o.h, line: arrow(o, ...at) });
+      }
+      return { done, cost };
+    };
+    let best; for (let n = 0; n < 24 && (!best || best.cost); n++) { const d = deal(n); if (!best || d.cost < best.cost) best = d; }   // no room for one: deal again
+    for (const { o, x, y } of best.done) { o.hx = x; o.hy = y; if (!open) o.free = [x, y]; }
   }
   // A phone, top to bottom: icon, the captures, the box, the files, the foot, with the same gap between each. Short of
   // room the box gives way first, then the things. Open: the icon, the panel midway to the foot, the foot
-  const rows = {}, ICON = 61, GAP = 12, REST = 404;      // the icon's bottom; the least gap; the panel but for its pictures
+  const rows = {}, ICON = 61, GAP = 12, REST = 260;      // the icon's bottom; the least gap; the panel but for its pictures
   function phone() {
     const foot = Math.min(...[...document.querySelector('footer').children].map((n) => n.offsetTop)) + document.querySelector('footer').offsetTop;
     const wide = Math.min(330, W - 36), room = foot - ICON - 4 * GAP - 59;                       // 59: the Stop bar and the file's name
     const dz = Math.round(Math.max(210, Math.min(wide, room - 205))), k = Math.max(.6, Math.min(1, (room - dz) / 205, (W - 32) / 2 / 156));
     stage.style.setProperty('--k', k.toFixed(3));
     const up = Math.max(...THINGS.filter((o) => o.el.matches('.act')).map((o) => o.el.offsetHeight)), low = Math.max(...THINGS.filter((o) => o.el.matches('.file')).map((o) => o.el.offsetHeight));
-    const gap = Math.max(8, (foot - ICON - up - low - dz) / 4), tight = foot - ICON - 2 * GAP - REST < 160;
+    const gap = Math.max(8, (foot - ICON - up - low - dz) / 4), tight = foot - ICON - 2 * GAP - REST < 130;
     stage.classList.toggle('tight', tight);
     Object.assign(rows, { top: ICON + gap, tall: up, dz, cy: ICON + 2 * gap + up + dz / 2, low: ICON + 3 * gap + up + dz, foot, from: tight ? 0 : ICON });
-    return Math.max(124, Math.min(330, foot - rows.from - 2 * GAP - REST));
+    return Math.max(90, Math.min(220, foot - rows.from - 2 * GAP - REST));
   }
   function place(resized) {
     if (!w) return;
-    W = stage.clientWidth; H = stage.clientHeight; cy = H / 2;
-    const h = parseFloat(panel.style.height), small = W < 828;
+    W = stage.clientWidth; H = stage.clientHeight; cx = W / 2; cy = H / 2;
+    const small = W < 828, set = !small && PLAN && plan();
     // the picture area gives way on short screens so the whole panel fits
-    if (!small) { stage.style.removeProperty('--k'); stage.classList.remove('tight'); }
-    const root = w.document.documentElement.style; root.setProperty('--gridmax', (small ? phone() : Math.max(170, Math.min(330, H - 500))) + 'px');
-    if (small) { cy = rows.cy; root.setProperty('--dz', rows.dz + 'px'); } else root.removeProperty('--dz');
-    const d = w.$('dropzone');
+    if (!small) { if (!set) stage.style.removeProperty('--k'); stage.classList.remove('tight'); }
+    const root = w.document.documentElement.style; root.setProperty('--gridmax', (small ? phone() : set ? Math.min(220, set.low - set.head - 64 - REST) : Math.max(130, Math.min(220, H - 88 - REST))) + 'px');
+    if (small) { cy = rows.cy; root.setProperty('--dz', rows.dz + 'px'); } else if (set) { ({ cx, cy } = set); root.setProperty('--dz', set.dz + 'px'); } else root.removeProperty('--dz');
+    if (!bare() && !easing) app.settle();
+    const h = parseFloat(panel.style.height), d = w.$('dropzone');
     if (d.offsetHeight) { place.dz = d.offsetTop + d.offsetHeight / 2; place.dw = d.offsetWidth; place.dh = d.offsetHeight; }
-    const top = Math.round(bare() ? cy - place.dz : small ? (rows.from + rows.foot - h) / 2 : Math.max(72, (H - h) / 2 + 24));
-    panel.style.transform = $('edge').style.transform = `translateY(${top}px)`;
+    const top = Math.round(bare() ? cy - place.dz : small ? (rows.from + rows.foot - h) / 2 : set ? Math.min(Math.max(set.head + 72, (H - h) / 2 + 24), set.low - h) : Math.max(72, (H - h) / 2 + 24));
+    if (set && !bare()) cy = top + h / 2;
+    panel.style.transform = $('edge').style.transform = `translate(${cx - W / 2}px, ${top}px)`;
     if (!easing) $('edge').style.height = h + 'px';
     // where the arrows end: the drop area, or the open panel
-    box = bare() ? new DOMRect(W / 2 - place.dw / 2, cy - place.dh / 2, place.dw, place.dh) : new DOMRect((W - panel.offsetWidth) / 2, top, panel.offsetWidth, h);
-    icon.style.transform = bare() && !small ? `translateY(${box.y / 2}px)` : `translateY(${bare() ? 40 : top / 2}px) scale(.4)`;   // midway between the page's top and the box, or the open panel
-    for (const o of THINGS) { o.w = o.el.offsetWidth; o.h = o.el.offsetHeight; }
+    box = bare() ? new DOMRect(cx - place.dw / 2, cy - place.dh / 2, place.dw, place.dh) : new DOMRect(cx - panel.offsetWidth / 2, top, panel.offsetWidth, h);
+    if (bare()) Object.assign($('tips').style, { transform: `translate(${box.x + 1}px, ${box.y + 1}px)`, width: box.width - 2 + 'px', height: box.height - 2 + 'px' });
+    const up = set ? set.head : 0;
+    icon.style.transform = `translateX(${cx - W / 2}px) ` + (bare() && !small ? `translateY(${(box.y + up) / 2}px)${box.y - up < 140 ? ' scale(.6)' : ''}` : `translateY(${bare() ? 40 : (top + up) / 2}px) scale(${small ? .4 : iconSize(top - up).toFixed(3)})`);   // midway between the page's top and the box, or the open panel
+    for (const o of THINGS) { o.w = o.el.offsetWidth; o.h = o.el.offsetHeight; o.mid = set ? o.el.querySelector('.pic, .scr').offsetHeight / 2 : 0; }
     const key = [W, H, bare(), box.height, ...THINGS.map((o) => o.h)].join();
-    if (key !== laid) { if (laid.split(',').slice(0, 2).join() !== W + ',' + H) for (const o of THINGS) o.free = null; laid = key; scatter(small); }
+    if (key !== laid) { if (laid.split(',').slice(0, 2).join() !== W + ',' + H) for (const o of THINGS) o.free = null; laid = key; if (set) lineUp(); else scatter(small); }
     for (const o of THINGS) {
       // one that's in the panel stays where it was let go until it has faded; giveBack() puts it home
       if (o !== held && !o.go && !o.in && (o.x !== o.hx || o.y !== o.hy)) {
@@ -581,8 +649,6 @@
     if (empty !== bare()) {
       stage.classList.toggle('bare', empty); stage.classList.toggle('open', !empty);
       w.document.documentElement.classList.toggle('bare', empty);
-      if (empty) say(null); else w.setDzLabel(null);
-      $('say').textContent = empty ? 'Drag, screenshot or record anything on your Mac into Are.na.' : 'A demo with sample channels. Nothing leaves this page.';
     }
     for (const o of THINGS) if (o.in && !s.media.includes(o.added)) giveBack(o);
     place();
@@ -601,12 +667,12 @@
     o.el.addEventListener('pointermove', (e) => {
       if (held !== o) return;
       if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 4) return;
-      if (!moved) { moved = true; say('Drop it here'); }
+      if (!moved) { moved = true; grab(true); }
       o.x = e.clientX - gx; o.y = e.clientY - gy; draw(o); if (!panelHidden()) hot(inside(e.clientX, e.clientY));
     });
     const end = (e) => {
       if (held !== o) return;
-      held = null; o.el.classList.remove('held'); hot(false); say(null);
+      held = null; o.el.classList.remove('held'); hot(false); grab(false);
       if (e.type === 'pointerup' && moved && !panelHidden() && inside(e.clientX, e.clientY)) take(o); else glide(o);
       o.dragged = moved;
     };
@@ -616,8 +682,6 @@
       if (o.in || panelHidden() || !w) return;
       take(o);
     });
-    o.el.addEventListener('pointerenter', (e) => { if (held || e.pointerType === 'touch') return; say(o.tip); });
-    o.el.addEventListener('pointerleave', () => { if (!held) say(null); });
   }
   const panelHidden = () => capturing;
 
@@ -691,7 +755,7 @@
       const cv = Object.assign(document.createElement('canvas'), { width: Math.round(r.width * scale), height: Math.round(r.height * scale) }), c = cv.getContext('2d');
       const b = stage.getBoundingClientRect(), css = getComputedStyle(document.documentElement);
       c.scale(scale, scale); c.translate(-r.x, -r.y); c.fillStyle = css.backgroundColor; c.fillRect(r.x, r.y, r.width, r.height);
-      paint(c, icon); paint(c, document.querySelector('.camel')); paint(c, document.querySelector('footer'));
+      paint(c, icon); paint(c, document.querySelector('footer'));
       c.translate(b.x, b.y); c.strokeStyle = css.getPropertyValue('--line'); c.lineWidth = 1;
       for (const [o] of sprites) {
         if (o.in || o.g.style.opacity === '0') continue;
@@ -744,20 +808,21 @@
     aside(true);
     const extra = [];
     try {
-      const reg = over('../app/region.html?v=2', 'inset:0;width:100%;height:100%'); extra.push(reg);
+      const reg = over('../app/region.html?v=3', 'inset:0;width:100%;height:100%'); extra.push(reg);
       reg.regionWindows = () => THINGS.filter((o) => !o.in).map((o) => o.el.getBoundingClientRect());   // Window picks a file here, as the screenshot tool does
       reg.onload = () => reg.contentWindow.focus();
       const e = await once(reg, 'region-done', 'region-cancel');
       if (e.type !== 'region-done') return null;
       const { x, y, width, height } = e.detail, r = new DOMRect(x, y, width, height);
-      const b = e.detail.bar, bar = over('../app/recbar.html?v=2', `left:${b.x}px;top:${b.y}px;width:${b.width}px;height:${b.height}px`); extra.push(bar);   // takes over from the picker's bar, in its spot
+      const b = e.detail.bar, bar = over('../app/recbar.html?v=3', `left:${b.x}px;top:${b.y}px;width:${b.width}px;height:${b.height}px`); extra.push(bar);   // takes over from the picker's bar, in its spot
       await once(bar, 'load'); reg.remove();
       const area = document.createElement('div'); area.id = 'area'; area.style.cssText = `left:${x - 1}px;top:${y - 1}px;width:${width + 2}px;height:${height + 2}px`;
       document.body.append(area); extra.push(area);
       const shoot = camera(), k = Math.min(1.5, 640 / width), frames = [], MS = 100;
       const t = setInterval(() => { if (frames.length < 100) frames.push(shoot(r, k).toDataURL('image/jpeg', .85)); else bar.dispatchEvent(new Event('region-stop')); }, MS);
       frames.push(shoot(r, k).toDataURL('image/jpeg', .85));
-      await once(bar, 'region-stop'); clearInterval(t);
+      const end = await once(bar, 'region-stop', 'region-discard'); clearInterval(t);
+      if (end.type === 'region-discard') return null;    // the bar's ×
       const n = frames.length, iw = Math.round(width * k), ih = Math.round(height * k);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${iw}" height="${ih}" viewBox="0 0 ${iw} ${ih}"><style>.f{visibility:hidden;animation:f ${n * MS}ms step-end infinite}@keyframes f{0%{visibility:visible}${100 / n}%{visibility:hidden}}</style>`
         + frames.map((f, i) => `<image ${i ? `class="f" style="animation-delay:${i * MS}ms"` : ''} width="${iw}" height="${ih}" href="${f}"/>`).join('') + '</svg>';
@@ -774,20 +839,40 @@
     panel.removeEventListener('load', start);
     w = panel.contentWindow; const d = w.document;
     const css = d.createElement('style');
-    css.textContent = `header, .search, .tabs, .list, footer { transition: opacity .3s .08s; }
-      html.bare :is(header, .search, .tabs, .list, footer) { opacity: 0; visibility: hidden; transition: none; }
+    css.textContent = `header, .search, .own { transition: opacity .3s .08s; }
+      html.bare :is(header, .search, .own) { opacity: 0; visibility: hidden; transition: none; }
+      /* with something in it: the channels are only ghosts here, and the one thing to press is the download */
+      .tabs, .list, footer { display: none; }
+      /* hovering is CSS alone, at once on the way in and a short fade on the way out: each button carries its own hint */
+      .dz, .mode, .edit, .hbtn { transition: background .5s cubic-bezier(.4, 0, .2, 1), color .5s cubic-bezier(.4, 0, .2, 1); } :is(.dz, .mode, .edit, .hbtn):hover { transition: none; }
+      #dzlabel { display: none; } .dz-actions { position: static; }
+      .hint { display: contents; } .hint :is(b, span) { position: absolute; left: 16px; right: 16px; transform: translateY(-50%); text-align: center; font-weight: normal; line-height: 1.25; color: var(--meta); pointer-events: none; transition: opacity .4s cubic-bezier(.4, 0, .2, 1), visibility .4s; }
+      .dropzone > .hint:not(.drop) > * { transition: opacity .5s .25s cubic-bezier(.4, 0, .2, 1), visibility 0s .25s; }   /* the words that were there go first */
+      .hint b { top: 25%; font-size: 18px; } .hint span { top: 75%; font-size: 12px; }
+      :is(.dz .hint, .hint.drop, .dropzone:has(.dz:focus-visible, .dz:hover) > .hint, :is(.grab, .bare:has(.dragging)) .hint) > * { visibility: hidden; opacity: 0; }
+      :is(.dz:hover .hint, .dropzone:not(:has(.dz:hover)) .dz:focus-visible .hint, :is(.grab, .bare:has(.dragging)) .hint.drop) > * { visibility: visible; opacity: 1; }
+      :is(.grab, .bare:has(.dragging)) .dropzone .dz .hint > * { visibility: hidden; opacity: 0; }
+      :is(.grab .dropzone, .bare:has(.dragging) .dropzone, .dropzone:has(.dz:hover, .dz:focus-visible)) .hint > * { transition: none; }
+      .own { flex-shrink: 0; padding: 11px 0 21px; font-weight: bold; color: var(--fg); }
+      .own h2 { height: 33px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid; font-size: 14px; }
+      .own a { margin-top: 10px; height: 42px; border-radius: 3px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--cta); color: var(--cta-text); font-size: 15px; text-decoration: none; cursor: pointer; }
+      .own a:hover { background: var(--cta-hover); } .own a:active { filter: brightness(.92); } .own a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
       header { -webkit-app-region: no-drag; } .resize, .grip { display: none; }
-      .grid { max-height: var(--gridmax, 330px); }
+      .grid { max-height: var(--gridmax, 220px); }
+      .grid:has(.m ~ .m, .crow ~ .crow) .m.pic .fit { width: 100cqw; height: 100cqh; } .grid:has(.m ~ .m, .crow ~ .crow) .m.pic .fit img { object-fit: cover; }   /* side by side they fill their tiles; one alone shows whole */
       html.bare .dropzone { aspect-ratio: auto; height: var(--dz, 330px); }`;
     d.head.append(css);
+    const own = d.createElement('div'); own.className = 'own';
+    own.innerHTML = `<h2>Add to your own channels</h2><a href="${document.querySelector('.get').href}" target="_top" draggable="false">Download for Mac<svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v10M3.5 7.5 8 12l4.5-4.5"/></svg></a>`;
+    d.getElementById('connect').append(own);
+    w.setDzLabel = () => {};                             // the app's own, script-driven hints
+    for (const b of d.querySelectorAll('.dz')) { b.setAttribute('aria-label', b.dataset.tip.split('|')[0]); b.insertAdjacentHTML('beforeend', `<span class="hint" aria-hidden="true">${hint(b.dataset.tip)}</span>`); }
+    d.getElementById('dropzone').insertAdjacentHTML('beforeend', `<div class="hint">${hint('Drag anything in|Files, screenshots, recordings')}</div><div class="hint drop">${hint('Drop it here')}</div>`);
     const js = d.createElement('script');                // the panel's own state, which its script keeps to itself
-    js.textContent = `window.panelApp = { state, get tip() { return tipFor; }, hush: () => clearTimeout(snapTimer),
-      settle() {                                         // snapToRows(), without its wait
-        const list = $('list'), cur = innerHeight; if (inSignin() || !list.offsetHeight) return;
-        const at = list.clientHeight + (baseH - cur) - LIST_PAD_TOP, rows = Math.floor(at / ROW);
-        expectH = rows >= MIN_ROWS ? baseH - (at - rows * ROW) : baseH + (MIN_ROWS * ROW - at);
-        if (Math.abs(expectH - cur) >= 1) arena.resizeBy(expectH - cur);
-      } };`; d.body.append(js); app = w.panelApp; w.$ = (id) => d.getElementById(id);
+    js.textContent = `window.panelApp = { state, hush: () => clearTimeout(snapTimer), };`; d.body.append(js); app = w.panelApp; w.$ = (id) => d.getElementById(id);
+    // as tall as what's in it
+    app.settle = () => { if (app.state.media.length) panel.style.height = Math.ceil(own.getBoundingClientRect().bottom) + 'px'; };
+    new w.ResizeObserver(() => { if (!easing && !bare()) place(); }).observe(w.$('grid'));   // a dropped picture's shape is known once it has loaded
 
     const a = w.arena;
     a.screenshot = screenshot; a.record = record; a.preview = async (p) => (/^Screen Recording/.test(p) ? clip : null);
@@ -798,12 +883,13 @@
 
     panel.style.height ||= '694px';
     d.addEventListener('dragover', () => { inner = performance.now(); });
-    // with only the drop area showing, Tab walks the page as usual (in the app it switches views)
-    w.addEventListener('keydown', (e) => { if (e.key === 'Tab' && bare()) e.stopImmediatePropagation(); }, true);
+    // Tab walks the page as usual (in the app it switches views), and the keys that pick and connect channels do nothing: there are only ghosts
+    w.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' || (!bare() && ((e.metaKey && e.shiftKey && /^(Enter|Digit1)$/.test(e.code)) || (e.target.id === 'q' && /^(Enter|Arrow(Up|Down))$/.test(e.key))))) e.stopImmediatePropagation();
+    }, true);
     new MutationObserver(sync).observe(d.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
     easeGrid(); sync(); dealt.then(() => { stage.classList.add('ready'); place(); });
     requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('moves')));
-    setTimeout(() => say(null), 300);
   }
   new ResizeObserver(place).observe(stage);
   panel.addEventListener('load', start);

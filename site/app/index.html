@@ -226,6 +226,13 @@
   }
   #doneclose.run::before { --p: 100%; transition: --p var(--t, 4s) linear; }
 
+  /* first run: only the tools. The rest comes in when the tour ends or something is added. */
+  body.small #connect > :is(.search, .tabs, .list, footer) { display: none; }
+  body.reveal #connect > :is(.search, .tabs, .list, footer) { animation: comein .3s ease-out both; animation-delay: var(--in, 0s); }
+  body.reveal #connect > .tabs { --in: .05s; } body.reveal #connect > .list { --in: .1s; } body.reveal #connect > footer { --in: .15s; }
+  @keyframes comein { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { body.reveal #connect > * { animation: none !important; } }
+
   /* ---------- views ---------- */
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   /* ---------- sign in ---------- */
@@ -306,6 +313,18 @@
   .dz svg { width: 22px; height: 22px; }
   .dz:hover { background: var(--control-hover); color: var(--fg); }
   .dz:active { background: var(--control); }
+  /* first run: one tool lit at a time, with arrows to the next and Skip */
+  .dz.lit { background: var(--control-hover); color: var(--fg); }
+  .tour { position: absolute; inset: 0; pointer-events: none; }   /* out of the flow, so the icons don't move when it goes */
+  .tour button { pointer-events: auto; }
+  .tour .linkbtn { position: absolute; top: 8px; right: 10px; padding: 3px; }
+  .tour > div { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+  .tour span { width: 40px; }
+  .tour > div button { width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; color: var(--text); }
+  .tour > div button:hover:not(:disabled) { background: var(--control-hover); color: var(--fg); }
+  .tour > div button:disabled { opacity: .3; }
+  .tour svg { width: 16px; height: 16px; }
+  body.dragging .tour { opacity: .35; }
   body.dragging .dropzone { border-color: var(--fg); background: var(--row); }
   body.dragging .dz-actions { opacity: .35; }
   /* collage: the same square as the drop area; items split it 1 → full, 2 → halves,
@@ -641,6 +660,10 @@
         <button class="dz" data-act="pick"><svg class="icon" viewBox="0 0 24 24"><path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></button>
         <button class="dz" data-act="paste"><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16" rx="1.5"/><path d="M9.5 4.5V3.5h5v1"/><path d="M9 11h6M9 14.5h4"/></svg></button>
       </div>
+      <div class="tour" id="tour" hidden>
+        <button class="linkbtn" id="tourskip">Skip</button>
+        <div><button id="tourback" aria-label="Previous tool"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span id="tourn"></span><button id="tournext" aria-label="Next tool"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+      </div>
       <div class="composer reveal" id="dzwrap"><textarea class="tcomp" id="dztext" rows="1" placeholder="Paste text" spellcheck="false"></textarea><button class="tsend" tabindex="-1" aria-label="Add text"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
     </div>
     <div class="grid" id="grid" hidden></div>
@@ -758,6 +781,7 @@ function addMedia(items) {
 }
 
 function renderMedia() {
+  if (state.media.length || state.recSaving) reveal();
   // while a screen recording is being saved, a placeholder tile holds its spot
   const m = state.recSaving ? [...state.media, { kind: 'saving' }] : state.media;
   $('dropzone').hidden = m.length > 0;
@@ -872,14 +896,17 @@ $('grid').addEventListener('click', (e) => {
   if (e.target.closest('#madd')) $('filepick').click();
 });
 $('dropzone').onclick = (e) => {
-  if (e.target.closest('.composer')) return;
+  if (e.target.closest('.composer, .tour')) return;
   const b = e.target.closest('.dz');
+  if (b) endTour();   // they're using a tool: they've got it
   if (!b) return $('filepick').click();          // clicking the empty area still opens the picker
   ({ region: () => $('mm-region').click(), window: () => $('mm-window').click(), record: () => record(),
      paste: () => setComposer('dz'), pick: () => $('filepick').click() })[b.dataset.act]();
 };
 // from the ⋯ / Dock menu: run one of the Desktop tools in the panel
 window.arena.onAct?.((act) => {
+  if (act === 'tour') return startTour();
+  if (act === 'reveal') return reveal();   // the first capture went to a corner card instead
   if (act === 'edit') return toggleEdit();   // ⇧⌘E inside the panel (the global ⇧⌘E would take it otherwise)
   if (editing) toggleEdit(false);
   if (state.view !== 'media') setView('media');
@@ -899,6 +926,7 @@ function setItems(items, mode) {
   renderSource();
 }
 function addItems(items) {
+  reveal();
   // dropping/pasting replaces the auto-detected page; further drops accumulate
   const base = state.mode === 'link' && state.items.length === 1 && state.items[0].auto ? [] : state.items;
   setItems([...base, ...items], null);
@@ -1299,7 +1327,7 @@ function showView(v) {
   $('done').hidden = v !== 'done';
   $('htitle').textContent = v === 'signin' ? 'Sign in' : v === 'done' ? 'Done' : 'Connect';
   document.body.classList.toggle('signing', v === 'signin');
-  if (v === 'connect') requestAnimationFrame(() => setView(state.view));
+  if (v === 'connect') requestAnimationFrame(() => { setView(state.view); shrink(); });
 }
 
 function showSignin() {
@@ -1362,18 +1390,80 @@ const TIPS = {
   '#m-window, #mm-window, .dz[data-act="window"]': ['Capture a window', 'Click any window to screenshot it', '⌘⇧E'],
   '#m-region, #mm-region':       ['Capture a region', 'Drag to screenshot part of the screen', '⌘⇧A'],
   '.dz[data-act="region"]':      ['Capture a region', 'Drag to screenshot part of the screen', '⌘⇧A'],
-  '#m-record, #mm-record, .dz[data-act="record"]': ['Record the screen', 'Drag the area to record, then press Stop', '⌘⇧R'],
+  '#m-record, #mm-record, .dz[data-act="record"]': ['Record the screen', 'Drag the area, then press Stop', '⌘⇧R'],
   '#mm-paste, .dz[data-act="paste"]': ['Paste text', 'Add copied text as its own block', '⌘V'],
-  '#mm-pick, .dz[data-act="pick"]':   ['Choose files', 'Pick images or files from your Mac', '⌘⇧N'],
+  '#mm-pick, .dz[data-act="pick"]':   ['Choose files', 'Pick them here, or drag them in', '⌘⇧N'],
   '#edit, #medit':               ['Edit', 'Add a title and description', '⌘⇧E'],
 };
 for (const [sel, t] of Object.entries(TIPS)) document.querySelectorAll(sel).forEach((el) => { el.dataset.tip = t.join('|'); });
 
+// first run (panel.html?intro=tour; main.js remembers how far they got): the drop square shows its own tools one by one, with the same label
+// hovering gives. → past the last one, Skip, or using any tool ends it, and this is the normal panel.
+const TOUR = ['region', 'record', 'window', 'pick', 'paste'];
+let tour = NOTCH.get('intro') === 'tour' ? 0 : -1;   // the step it's on; -1 when there's no tour
+const tourTool = () => (tour < 0 ? null : document.querySelector(`.dz[data-act="${TOUR[tour]}"]`));
+function goTour(i) {
+  tour = i >= 0 && i < TOUR.length ? i : -1;
+  $('tour').hidden = tour < 0;
+  $('tourn').textContent = `${tour + 1} of ${TOUR.length}`;
+  $('tourback').disabled = tour === 0;
+  hideTip();
+}
+function endTour() { if (tour >= 0) { goTour(-1); window.arena.intro('small'); } }
+$('tourskip').onclick = () => reveal();
+const nextTool = () => (tour + 1 < TOUR.length ? goTour(tour + 1) : reveal());
+$('tournext').onclick = nextTool;
+$('tourback').onclick = () => goTour(tour - 1);
+
+// During the tour the panel is just the tools (body.small). Finishing it, Skip, or adding the first thing
+// grows it to show the search, channels and Connect button, and it stays that way.
+let small = tour >= 0 || NOTCH.get('intro') === 'small';
+document.body.classList.toggle('small', small);
+const topHeight = () => { const p = $(state.view === 'media' ? 'mediapane' : 'linkpane'); return p.offsetTop + p.offsetHeight; };   // offsets: the opening animation doesn't count
+function shrink() {
+  if (!small || $('connect').hidden) return;
+  if (state.view !== 'media') setView('media');
+  window.arena.glide(Math.ceil(topHeight() + 10));
+}
+async function reveal() {
+  endTour();
+  if (!small) return;
+  small = false; window.arena.intro('done');
+  await null;   // let whoever called finish drawing what was added
+  // a picture sets its box's shape once it's loaded: wait for that, so the panel grows once, to the right height
+  await Promise.race([Promise.allSettled([...$('grid').querySelectorAll('img')].map((i) => i.complete || new Promise((ok) => { i.onload = i.onerror = ok; }))), new Promise((r) => setTimeout(r, 400))]);
+  document.body.classList.replace('small', 'reveal');
+  setTimeout(() => document.body.classList.remove('reveal'), 700);
+  const tall = (sel) => { const el = document.querySelector(`#connect > ${sel}`); return el.offsetHeight + parseFloat(getComputedStyle(el).marginTop); };
+  const rest = topHeight() + tall('.search') + tall('.tabs') + LIST_PAD_TOP + tall('footer');
+  expectH = Math.round(rest + ROW * Math.max(MIN_ROWS, Math.floor((baseH - rest) / ROW)));   // where snapToRows would end up
+  // laid out at its final size from the first frame: the window just opens downward over it, nothing moves
+  const view = $('connect').style;
+  view.flex = 'none'; view.height = `${expectH - $('connect').offsetTop}px`;
+  growing = true; setTimeout(() => { growing = false; view.flex = view.height = ''; snapToRows(); }, 450);
+  window.arena.glide(expectH);
+  $('q').focus({ preventScroll: true });   // it's still below the window's edge: don't scroll to it
+}
+
+// ⋯ → Show Tour: again from the start, still signed in
+async function startTour() {
+  await ready;
+  if (inDone()) { leaveDone(); await (ready = reset()); }
+  if (state.media.length || state.recSaving || state.items.some((i) => !i.auto)) return flashCTA('Clear the panel first');
+  if (editing) toggleEdit(false);
+  small = true; document.body.classList.remove('reveal'); document.body.classList.add('small');
+  goTour(0); window.arena.intro('tour');
+  shrink();
+}
+
 let tipFor = null;
-function hideTip() { tipFor = null; setDzLabel(null); }
+function hideTip() { tipFor = tourTool(); setDzLabel(tipFor); }
 // drop square: crossfade the hovered button's explanation into the label above the icons
-let dzSwap;
+let dzSwap, dzShown = null;
 function setDzLabel(el) {
+  if (el === dzShown) return;
+  dzShown = el;
+  document.querySelectorAll('.dz').forEach((b) => b.classList.toggle('lit', tour >= 0 && b === el));
   const label = $('dzlabel');
   clearTimeout(dzSwap);
   if (!el) return label.classList.remove('show');
@@ -1388,7 +1478,7 @@ function setDzLabel(el) {
 }
 
 document.addEventListener('mouseover', (e) => {
-  const el = e.target.closest('#dropzone [data-tip]');
+  const el = e.target.closest('#dropzone [data-tip]') || tourTool();
   if (el === tipFor) return;
   tipFor = el;
   setDzLabel(el);
@@ -1396,6 +1486,7 @@ document.addEventListener('mouseover', (e) => {
 document.addEventListener('mousedown', hideTip, true);
 document.addEventListener('mouseleave', hideTip);
 window.addEventListener('blur', hideTip);
+if (tour >= 0) goTour(0);
 
 // Size the panel so the channel list shows whole rows only: the last visible row keeps its
 // 10px margin and then the Connect button — never a row sliced in half (like the web clipper).
@@ -1404,12 +1495,13 @@ const LIST_PAD_TOP = 11;
 const MIN_ROWS = 3;
 let baseH = 526;          // panel height before snapping; becomes your height if you resize by hand
 let expectH = null;       // height we last asked for, to tell our resizes from yours
+let growing = false;      // the first-run reveal is still under way
 let snapTimer;
 function snapToRows() {
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => {
     const list = $('list');
-    if (inSignin() || !list.offsetHeight) return;
+    if (inSignin() || growing || !list.offsetHeight) return;
     const cur = window.innerHeight;
     if (expectH !== null && Math.abs(cur - expectH) > 1) baseH = cur;   // user resized the panel
     // always snap from the base height, so switching views can't make the panel creep
@@ -1438,6 +1530,9 @@ window.addEventListener('keydown', (e) => {
   else if (inSignin()) return;
   else if (e.key === 'Tab' && editing) { /* normal field-to-field tabbing on the edit page */ }
   else if (e.key === 'Tab' && (e.ctrlKey || !e.target.matches('#title, #desc, #mtitle, #mdesc, .tcomp'))) { e.preventDefault(); nextView(); $('q').focus(); }
+  else if (tour >= 0 && !editing && /^Arrow(Left|Right)$/.test(e.key) && !e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.target.value) {
+    e.preventDefault(); e.key === 'ArrowRight' ? nextTool() : goTour(Math.max(0, tour - 1));
+  }
   else if (k === 'enter') { e.preventDefault(); connect(); }
   else if (k === '1') { e.preventDefault(); setView('link'); useLink(); }
   else if (k === 'w') { e.preventDefault(); screenshot('window'); }

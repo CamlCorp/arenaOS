@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en" data-no-theme-toggle>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mac.are.na · Desktop</title>
+<meta name="description" content="Drag, screenshot or record anything on your Mac, and connect it to an Are.na channel.">
+<link rel="icon" href="../favicon.svg?v=silver2" type="image/svg+xml">
+<link rel="icon" href="../favicon.png?v=silver2" sizes="32x32">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png?v=silver2">
+<!--
+  ../drop/ as a desktop: the same box in the middle (the app's real panel, ../app/index.html), and files that behave as
+  they do in Finder. Click, shift-click or drag a rectangle to select; drag one or many; they snap to the grid. Space or a
+  double click looks at one. Dropped in the box, or on the app's icon at the top, a file is copied in and stays on the desktop.
+  Double-click that icon to hide or show the box. The pictures are macOS wallpapers (media/ and ../drop/media/).
+-->
+<style>
+  :root { color-scheme: light; --bg: #fff; --fg: #000; --meta: #6b6b6b; --edge: #00000024; --cta: #000; --cta-hover: #262626; --cta-text: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --bg: #000; --fg: #fff; --meta: #a6a6a6; --edge: #ffffff2b; --cta: #fff; --cta-hover: #e6e6e6; --cta-text: #000; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg); }
+  body { font: 14px/1.4 Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; text-align: left; }
+  #stage { position: relative; height: 100%; min-height: 680px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+
+  #panel { position: absolute; left: 50%; top: 0; width: 350px; height: 694px; margin-left: -175px; border: 0; border-radius: 10px; z-index: 2;
+           background: var(--bg); visibility: hidden; box-shadow: 0 0 0 1px transparent; }
+  .ready #panel { visibility: visible; }
+  .moves #panel { transition: transform .5s cubic-bezier(.2,.8,.2,1), box-shadow .35s, opacity .15s; }
+  .open #panel { box-shadow: 0 0 0 1px var(--edge); }
+  .capturing #panel, .away #panel { opacity: 0; pointer-events: none; }
+
+  .bare footer { z-index: 3; }   /* the panel's unseen lower half is under it */
+
+  /* ---------- the files ---------- */
+  .obj { position: absolute; left: 0; top: 0; z-index: 4; width: 112px; padding: 0 0 4px; cursor: default; touch-action: none; visibility: hidden; outline: 0;
+         font: 12px/15px -apple-system, BlinkMacSystemFont, Arial, sans-serif; text-align: center; }
+  .ready .obj { visibility: visible; }
+  .obj.glide { transition: transform .24s cubic-bezier(.2,.8,.2,1); }
+  .obj .ic { display: flex; align-items: center; justify-content: center; width: 88px; height: 88px; margin: 0 auto 4px; padding: 4px; border-radius: 8px; }   /* 80 pt icons, as Finder's View Options has them */
+  .obj .ic img { display: block; max-width: 80px; max-height: 80px; pointer-events: none; box-shadow: 0 0 0 1px var(--edge), 0 1px 3px #0003; border-radius: 2px; }
+  .obj .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0 5px; border-radius: 4px; overflow-wrap: anywhere; pointer-events: none; }
+  .obj.sel .ic { background: color-mix(in srgb, var(--fg) 16%, transparent); }
+  .obj.sel .nm { background: #0a64d8; color: #fff; }
+  .obj:focus-visible:not(.sel) .ic { box-shadow: 0 0 0 2px #6f7bff; }
+
+  /* ---------- the app: its icon over the box, the download under it ---------- */
+  #icon { position: absolute; left: 50%; top: 0; z-index: 4; width: 80px; height: 80px; margin-left: -40px; border-radius: 18px; outline: 0; }
+  #icon img { display: block; width: 100%; height: 100%; pointer-events: none; transition: filter .15s; }
+  #icon.over img { filter: brightness(.7); }
+  #icon:focus-visible { box-shadow: 0 0 0 2px #6f7bff; }
+  #get { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 4; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 8px; border-radius: 4px;
+         background: var(--cta); color: var(--cta-text); font-weight: bold; font-size: 15px; white-space: nowrap; text-decoration: none; }
+  #get img { display: block; width: 32px; height: 32px; filter: drop-shadow(0 1px 2px #0005); }
+  #get:hover { background: var(--cta-hover); }
+  #get:focus-visible { outline: 2px solid #6f7bff; outline-offset: 3px; }
+  #icon, #get { visibility: hidden; } .ready :is(#icon, #get) { visibility: visible; }
+  .moves :is(#icon, #get) { transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .capturing :is(#icon, #get) { pointer-events: none; }
+  .copy { z-index: 8; opacity: .72; pointer-events: none; transition: opacity .15s; }
+  .copy.back { transition: transform .24s cubic-bezier(.2,.8,.2,1), opacity .24s; }
+  .fly { position: absolute; left: 0; top: 0; z-index: 7; object-fit: cover; pointer-events: none; will-change: transform, width, height; }
+  #band { position: absolute; z-index: 5; display: none; border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent); background: color-mix(in srgb, var(--fg) 12%, transparent); pointer-events: none; }
+
+  /* Quick Look */
+  #look { position: absolute; left: 50%; top: 50%; z-index: 12; transform: translate(-50%, -50%); border-radius: 10px; overflow: hidden; background: var(--bg);
+          box-shadow: 0 0 0 1px var(--edge), 0 24px 70px #0000008c; }
+  #look[hidden] { display: none; }
+  #look .bar { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 8px 0 12px; }
+  #look .shut { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; flex: none; }
+  #look b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px -apple-system, BlinkMacSystemFont, Arial, sans-serif; }
+  #look .add { flex: none; height: 26px; padding: 0 10px; border-radius: 3px; background: var(--cta); color: var(--cta-text); font-weight: bold; font-size: 13px; text-align: center; }
+  #look .add:hover { background: var(--cta-hover); }
+  #look img { display: block; max-width: min(720px, calc(100vw - 40px)); max-height: min(560px, calc(100vh - 160px)); min-width: 280px; object-fit: contain; }
+
+  /* ---------- the foot ---------- */
+  footer { position: absolute; left: 24px; right: 24px; bottom: 24px; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  h1 { font-size: 15px; line-height: 1.4; }
+  footer p { color: var(--meta); max-width: min(250px, calc(50vw - 211px)); }
+
+  /* ---------- capturing this page, as macOS does the screen ---------- */
+  #cap { position: fixed; inset: 0; z-index: 20; cursor: url(../ui/cursor-crosshair.png) 16 16, crosshair; touch-action: none; }
+  #cap.window { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='26'%3E%3Cpath d='M11 3h10l2 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5z' stroke='%23fff' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='14.5' r='5' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E") 16 13, pointer; }
+  #cap i { position: absolute; display: none; }
+  #cap.region i { background: #8080804d; box-shadow: 0 0 0 1px #ffffffb3, 0 0 0 2px #0000004d; }
+  #cap.window i { background: #4a86ff66; }
+  .over { position: fixed; border: 0; background: transparent; z-index: 20; }
+  #area { position: fixed; z-index: 19; border-radius: 4px; border: 1px solid #ffffffe6; box-shadow: 0 0 0 9999px #0000004d, 0 0 0 1px #0006; pointer-events: none; }
+
+  @media (max-width: 827px) {
+    #stage { min-height: 880px; } #stage.open { min-height: 920px; }
+    .obj { width: 88px; }
+    .obj .ic { width: 72px; height: 68px; } .obj .ic img { max-width: 64px; max-height: 60px; }
+    .open .obj { opacity: 0; pointer-events: none; }
+    footer { bottom: 14px; justify-content: center; text-align: center; } footer h1 { display: none; }
+    footer p { font-size: 12px; max-width: none; }
+  }
+</style>
+<script src="../theme.js?v=2"></script>
+<script>siteTheme.set('system');   // no switch here: this page follows the Mac, and any saved Light / Dark choice is cleared</script>
+</head>
+<body>
+<main id="stage">
+  <div id="icon" tabindex="0" role="button" aria-label="mac.are.na: show or hide the drop box"><img src="../icon-grey.png?v=silver2" alt="" draggable="false"></div>
+  <div id="files"></div>
+  <div id="band"></div>
+  <iframe id="panel" src="../app/index.html" title="The mac.are.na panel, with sample channels"></iframe>
+
+  <div id="look" role="dialog" aria-label="Quick Look" hidden>
+    <div class="bar"><button class="shut" type="button" aria-label="Close"></button><b></b><button class="add" type="button">Add to Are.na</button></div>
+    <img alt="" draggable="false">
+  </div>
+
+  <a id="get" href="https://github.com/CamlCorp/mac.are.na/releases/latest/download/mac.are.na-arm64.dmg" draggable="false"><img src="../icon-grey-128.png?v=silver2" alt="" draggable="false">Download for Mac</a>
+
+  <footer>
+    <div><h1>mac.are.na</h1><p id="say">Drag, screenshot or record anything on your Mac into Are.na.</p></div>
+  </footer>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id), stage = $('stage'), panel = $('panel');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // the panel's page is in ../app/, so its previews are found from there
+  const D = '../drop/media/', M = '../desktop/media/', abs = (f) => new URL(f, location).href;
+  // icon: what the desktop shows; full: what Quick Look and the panel show (some of them move)
+  const FILES = [
+    { name: 'Screenshot 10.41.08.png', icon: M + 'screenshot.jpg' },
+    { name: 'Recording 10.42.15.gif', icon: D + 'recording.jpg', full: D + 'recording.webp', badge: 'GIF' },
+    { name: 'Wallpaper.jpg', icon: D + 'wallpaper.jpg' },
+    { name: 'Waves.jpg', icon: D + 'waves.jpg' },
+    { name: 'Mac basics.pdf', icon: M + 'basics.jpg', badge: 'PDF' },
+    { name: 'Hills at night.mov', icon: M + 'hills.jpg', full: M + 'hills.webp', badge: 'VIDEO' },
+    { name: 'Capsules.png', icon: M + 'capsules.jpg' },
+    { name: 'Petals.jpg', icon: M + 'petals.jpg' },
+    { name: 'Rays.heic', icon: M + 'rays.jpg' },
+  ].map((o) => {
+    const el = document.createElement('div'); el.className = 'obj'; el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', o.name); el.setAttribute('aria-pressed', 'false');
+    el.innerHTML = `<span class="ic"><img src="${o.icon}" alt="" draggable="false"></span><span class="nm">${o.name}</span>`;
+    let again = 0; const im = el.querySelector('img');   // a picture that didn't load is asked for again
+    im.onerror = () => { if (again++ < 4) setTimeout(() => { im.src = o.icon + (o.icon.includes('?') ? '&' : '?') + 'try=' + again; }, 300 * again); };
+    $('files').append(el);
+    return Object.assign(o, { el, full: o.full || o.icon, cell: null, x: 0, y: 0 });
+  });
+  const item = (o) => { const still = /PDF|VIDEO/.test(o.badge), t = o.name.replace(/\.\w+$/, '');
+    return still ? { kind: 'file', path: o.name, name: o.name, title: t, preview: o.full, badge: o.badge }
+      : { kind: 'image', url: abs(o.full), preview: o.full, name: o.name, title: t, badge: o.badge || '' }; };
+
+  let w, app, W = 0, H = 0, cy = 0, held = null, capturing = false;
+  const bare = () => stage.classList.contains('bare');
+  const IDLE = 'Drag anything in|Files, screenshots, recordings';
+  let tipNow = IDLE;                                     // what the box says; the app blanks it when the pointer leaves a button
+  const say = (tip) => { tipNow = tip || IDLE; if (w && bare() && !app.tip) w.setDzLabel({ dataset: { tip: tipNow } }); };
+  setInterval(() => { if (w && bare() && !capturing && !app.tip && !w.$('dzlabel').classList.contains('show')) say(tipNow); }, 1200);
+
+  // ---------- where things go ----------
+  function boxRect() {                                   // the drop area when it's empty, the whole panel once it's open
+    const p = panel.getBoundingClientRect(); if (!bare()) return p;
+    const d = w.$('dropzone').getBoundingClientRect(); return new DOMRect(p.x + d.x, p.y + d.y, d.width, d.height);
+  }
+  // the desktop's grid: columns from the right edge in, then from the left, clear of the box, the open panel and the foot
+  let cells = [], small = false;
+  function grid() {
+    cells = []; small = phone();
+    if (small) {                                         // a phone: rows of four above the box, then under it
+      const cw = (W - 12) / 4;
+      for (const [side, y0, y1] of [['t', 100, cy - 170], ['b', cy + 176, H - 112]])
+        for (let r = 0; y0 + (r + 1) * 104 <= y1 + 4; r++) for (let c = 0; c < 4; c++) cells.push({ id: side + r + c, x: 6 + c * cw + (cw - 88) / 2, y: y0 + r * 104 });
+      return;
+    }
+    const cw = 116, ch = 128, rows = Math.floor((H - 88 - 20) / ch), room = Math.floor((W / 2 - 183 - 16) / cw);
+    for (const side of ['r', 'l']) for (let c = 0; c < room; c++) for (let r = 0; r < rows; r++)
+      cells.push({ id: side + c + '.' + r, x: side === 'r' ? W - 16 - cw * (c + 1) + 2 : 16 + cw * c + 2, y: 20 + r * ch });
+  }
+  // the free cell nearest a point (or the first one, with no point)
+  const free = (x, y, taken) => {
+    const open = cells.filter((c) => !taken.has(c.id));
+    return x === undefined ? open[0] : open.reduce((a, c) => (!a || Math.hypot(c.x - x, c.y - y) < Math.hypot(a.x - x, a.y - y) ? c : a), null);
+  };
+  const put = (o, x, y) => { o.x = x; o.y = y; o.el.style.transform = `translate(${x}px, ${y}px)`; };
+  function arrange() {                                   // everyone in their own cell if it still exists, or the next free one
+    const taken = new Set(), lost = [];
+    for (const o of FILES) { const c = cells.find((k) => k.id === o.cell); if (c) { taken.add(c.id); put(o, c.x, c.y); } else lost.push(o); }
+    for (const o of lost) { const c = free(undefined, 0, taken); if (c) { taken.add(c.id); o.cell = c.id; put(o, c.x, c.y); } o.el.style.display = c ? '' : 'none'; }
+  }
+  const phone = () => W < 828;
+  function place(resized) {
+    if (!w) return;
+    W = stage.clientWidth; H = stage.clientHeight; cy = H / 2;
+    const h = parseFloat(panel.style.height);
+    // the picture area gives way on short screens so the whole panel fits
+    w.document.documentElement.style.setProperty('--gridmax', Math.max(170, Math.min(330, H - 450)) + 'px');
+    const d = w.$('dropzone');
+    if (d.offsetHeight) place.dz = d.offsetTop + d.offsetHeight / 2;
+    panel.style.transform = `translateY(${Math.round(bare() ? cy - place.dz : Math.max(20, (H - h) / 2))}px)`;
+    // the icon sits over the box and the download under it; when the panel opens they make room, to the top and the corner
+    const mid = bare(), top = Math.max(20, (H - h) / 2), ic = phone() ? 56 : 80, over = cy - 165, k = mid ? ic / 80 : Math.min(ic, top - 28, 56) / 80;
+    $('icon').style.transform = `translateY(${Math.round(mid ? (phone() ? 18 : Math.max(20, over - 32 - ic)) - 40 * (1 - k) : (top - 80) / 2)}px) scale(${Math.max(.1, k).toFixed(3)})`;
+    $('icon').style.opacity = k < .4 ? 0 : 1;
+    const g = $('get'), gk = mid || phone() ? 1 : Math.min(1, (W / 2 - 215) / g.offsetWidth), gw = g.offsetWidth * gk;   // smaller in the corner if the panel is close
+    const gy = phone() ? H - 92 : mid ? cy + 165 + 28 : H - 24 - 44 * gk;
+    g.style.transform = `translate(${Math.round(mid || phone() ? (W - gw) / 2 : W - 24 - gw)}px, ${Math.round(gy)}px) scale(${gk.toFixed(3)})`;
+    if (resized || !cells.length) { grid(); FILES.forEach((o) => o.el.classList.remove('glide')); arrange(); }
+  }
+
+  // ---------- into the panel, and back out ----------
+  // a file is copied in: it stays on the desktop, and its picture flies from where it was let go (from: a rect each)
+  function add(list, from) {
+    if (!list.length || !w) return;
+    show(true);
+    const before = app.state.media.length;
+    w.addMedia(list.map(item));                          // the app's own function, as its drop handler calls it
+    const added = app.state.media.slice(before);
+    if (!calm.matches) list.forEach((o, i) => fly(o, added[i], from[i]));
+  }
+  const picture = (el) => el.querySelector('img').getBoundingClientRect();
+  const show = (on) => { stage.classList.toggle('away', !on); panel.inert = !on; };
+  // its picture travels from where it was let go to its tile in the panel, following the panel as that opens;
+  // the tile itself stays unseen until the picture lands on it
+  function fly(o, it, from) {
+    const b = stage.getBoundingClientRect(), img = Object.assign(new Image(), { className: 'fly', alt: '', draggable: false });
+    img.src = o.full;
+    stage.append(img);
+    const tile = () => w.$('grid').querySelectorAll('.m')[app.state.media.indexOf(it)]?.querySelector('.fit');
+    const t0 = performance.now(), MS = 460;
+    let hid = null;
+    const step = () => {
+      const f = app.state.media.includes(it) ? tile() : null, k = Math.min(1, (performance.now() - t0) / MS), e = k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+      if (hid && hid !== f) hid.style.opacity = '';
+      if (!f) { img.remove(); return; }                  // taken out again on the way
+      hid = f; f.style.opacity = 0;
+      const p = panel.getBoundingClientRect(), r = f.querySelector('img').getBoundingClientRect(), ok = r.width > 1;
+      const to = ok ? { x: p.x + r.x, y: p.y + r.y, width: r.width, height: r.height } : from, mix = (n) => from[n] + (to[n] - from[n]) * e;
+      img.style.width = mix('width') + 'px'; img.style.height = mix('height') + 'px';
+      img.style.transform = `translate(${mix('x') - b.x}px, ${mix('y') - b.y}px)`;
+      if (k < 1 || (!ok && performance.now() - t0 < 1500)) requestAnimationFrame(step);
+      else { f.style.opacity = ''; requestAnimationFrame(() => img.remove()); }
+    };
+    step();
+  }
+  function sync() {                                      // the panel changed: show all of it, or only its drop area
+    const empty = !w.$('connect').hidden && !w.$('mediapane').hidden && !w.$('dropzone').hidden;
+    if (empty !== bare()) {
+      stage.classList.toggle('bare', empty); stage.classList.toggle('open', !empty);
+      w.document.documentElement.classList.toggle('bare', empty);
+      if (empty) say(null); else w.setDzLabel(null);
+      $('say').textContent = empty ? 'Drag, screenshot or record anything on your Mac into Are.na.' : 'A demo with sample channels. Nothing leaves this page.';
+    }
+    place();
+  }
+
+  // ---------- dragging ----------
+  const hot = (on) => w.document.body.classList.toggle('dragging', on);
+  const inside = (x, y, r = boxRect()) => x > r.left && x < r.right && y > r.top && y < r.bottom;
+  const ready = () => w && !capturing;
+  const shown = () => !stage.classList.contains('away');
+  const picked = () => FILES.filter((o) => o.sel);
+  const select = (list, on = true) => { for (const o of list) { o.sel = on; o.el.classList.toggle('sel', on); o.el.setAttribute('aria-pressed', String(on)); } };
+  const only = (list) => { select(FILES, false); select(list); };
+  const icon = $('icon'), get = $('get');
+  const onIcon = (x, y) => inside(x, y, icon.getBoundingClientRect());
+
+  // press a file: select it. Move: translucent copies follow the pointer while the files stay put, as in Finder
+  for (const o of FILES) {
+    let sx, sy, list, copies = null, was, tapped = 0;
+    o.el.addEventListener('pointerdown', (e) => {
+      if (e.button || held || !ready()) return;
+      e.stopPropagation(); look(null);
+      was = o.sel;
+      if (e.shiftKey || e.metaKey) select([o], !o.sel); else if (!o.sel) only([o]);
+      held = o; copies = null; sx = e.clientX; sy = e.clientY; o.el.setPointerCapture(e.pointerId); o.el.focus({ preventScroll: true });
+    });
+    const at = (c, e) => [c.o.x + e.clientX - sx, c.o.y + e.clientY - sy];
+    o.el.addEventListener('pointermove', (e) => {
+      if (held !== o) return;
+      if (!copies) {
+        if (Math.hypot(e.clientX - sx, e.clientY - sy) < 4) return;
+        if (!o.sel) select([o]);
+        list = [o, ...picked().filter((n) => n !== o)];
+        copies = list.map((n) => { const el = n.el.cloneNode(true); el.classList.remove('glide', 'over'); el.classList.add('copy'); el.removeAttribute('tabindex'); el.setAttribute('aria-hidden', 'true'); stage.append(el); return { o: n, el }; });
+        say('Drop it here');
+      }
+      for (const c of copies) { const [x, y] = at(c, e); c.el.style.transform = `translate(${x}px, ${y}px)`; }
+      const into = onIcon(e.clientX, e.clientY);
+      icon.classList.toggle('over', into); hot(!into && shown() && inside(e.clientX, e.clientY));
+    });
+    const end = (e, stop) => {
+      if (held !== o) return;
+      held = null; hot(false); icon.classList.remove('over'); say(null);
+      if (!copies) {                                     // a plain click
+        if (stop) return;
+        if (was && !e.shiftKey && !e.metaKey) only([o]);
+        if (e.timeStamp - tapped < 400) { tapped = 0; open(o); } else tapped = e.timeStamp;
+        return;
+      }
+      const cs = copies; copies = null;
+      const x = e.clientX, y = e.clientY;
+      if (!stop && (onIcon(x, y) || (shown() && inside(x, y)))) {
+        add(cs.map((c) => c.o), cs.map((c) => picture(c.el)));
+        cs.forEach((c) => { c.el.querySelector('.ic').style.visibility = 'hidden'; c.el.style.opacity = 0; setTimeout(() => c.el.remove(), 160); });
+        return;
+      }
+      if (stop) {                                        // called off: the copies go back
+        cs.forEach((c) => { c.el.classList.add('back'); c.el.style.transform = `translate(${c.o.x}px, ${c.o.y}px)`; c.el.style.opacity = 0; setTimeout(() => c.el.remove(), 260); });
+        return;
+      }
+      const taken = new Set(FILES.filter((n) => !list.includes(n)).map((n) => n.cell));
+      for (const c of cs) {                              // moved: each to the nearest free cell, from where it was let go
+        const [px, py] = at(c, e), k = free(px, py, taken); taken.add(k.id); c.o.cell = k.id;
+        c.o.el.classList.remove('glide'); put(c.o, px, py); c.el.remove(); c.o.el.getBoundingClientRect(); c.o.el.classList.add('glide'); put(c.o, k.x, k.y);
+      }
+    };
+    o.el.addEventListener('pointerup', (e) => end(e)); o.el.addEventListener('pointercancel', (e) => end(e, true));
+    o.off = () => end({}, true);                         // Esc
+    o.el.addEventListener('focus', () => { if (!held && o.el.matches(':focus-visible') && !o.sel) only([o]); });
+  }
+  const open = look;
+  icon.addEventListener('dblclick', () => { if (ready()) show(!shown()); });
+  icon.addEventListener('keydown', (e) => { if (ready() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); show(!shown()); } });
+
+  // press the desktop itself: clear the selection, and drag a rectangle to make a new one
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button || !ready() || e.target.closest('footer, #look, #icon, #get')) return;
+    look(null); const keep = e.shiftKey || e.metaKey ? picked() : []; only(keep); document.activeElement?.blur?.();
+    if (e.pointerType === 'touch') return;
+    const b = stage.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, band = $('band');
+    const move = (m) => {
+      const r = new DOMRect(Math.min(x0, m.clientX), Math.min(y0, m.clientY), Math.abs(m.clientX - x0), Math.abs(m.clientY - y0));
+      band.style.cssText = `display:block;left:${r.x - b.x}px;top:${r.y - b.y}px;width:${r.width}px;height:${r.height}px`;
+      only(FILES.filter((o) => keep.includes(o) || [...o.el.children].some((n) => { const q = n.getBoundingClientRect(); return q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; })));
+    };
+    const up = () => { band.style.display = 'none'; stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up); stage.removeEventListener('pointercancel', up); };
+    stage.setPointerCapture(e.pointerId); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  });
+
+  // ---------- Quick Look ----------
+  const lk = $('look'); let looking = null;
+  function look(o) {
+    if (!o) { looking = null; lk.hidden = true; return; }
+    const first = !looking; looking = o; lk.querySelector('b').textContent = o.name;
+    const img = lk.querySelector('img'); img.src = o.full; img.alt = o.name; lk.hidden = false;
+    if (!first || calm.matches) return;
+    img.decode().catch(() => {}).then(() => {            // it grows out of the file
+      if (looking !== o) return;
+      const a = picture(o.el), b = lk.getBoundingClientRect();
+      lk.animate([{ transform: `translate(-50%, -50%) translate(${a.x + a.width / 2 - b.x - b.width / 2}px, ${a.y + a.height / 2 - b.y - b.height / 2}px) scale(${a.width / b.width})`, opacity: 0 }, { transform: 'translate(-50%, -50%)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    });
+  }
+  lk.querySelector('.shut').onclick = () => look(null);
+  lk.querySelector('.add').onclick = () => { const o = looking, r = picture(lk); look(null); add([o], [r]); };
+
+  addEventListener('keydown', (e) => {
+    if (!ready() || document.querySelector('#cap') || e.target.closest?.('footer, #get')) return;
+    const p = picked(), done = () => e.preventDefault();
+    if (e.key === 'Escape') { if (held) held.off(); else if (looking) look(null); else only([]); return done(); }
+    if (e.metaKey && e.key.toLowerCase() === 'a') { only(FILES); return done(); }
+    if (e.metaKey || e.ctrlKey || e.altKey || held) return;
+    if (e.target.closest?.('#look')) return;
+    if (e.key === ' ' && (looking || p.length)) { if (looking) look(null); else look(p[0]); return done(); }
+    if (e.key === 'Enter' && p.length) { open(p[0]); return done(); }
+    const v = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!v) return;
+    done();
+    const o = p.at(-1); let best = o ? null : FILES[0], d = 1e9;
+    if (o) for (const n of FILES) {                      // the nearest file that way
+      const dx = n.x - o.x, dy = n.y - o.y, f = dx * v[0] + dy * v[1], side = Math.abs(dx * v[1]) + Math.abs(dy * v[0]); if (n === o || f < 20) continue;
+      if (f + side * 3 < d) { d = f + side * 3; best = n; }
+    }
+    if (!best) return;
+    only([best]); best.el.focus({ preventScroll: true }); if (looking) look(best);
+  });
+
+  // ---------- real things: drop or paste anywhere on the page, the panel takes it ----------
+  let inner = 0, outT;
+  addEventListener('dragover', (e) => {
+    e.preventDefault(); if (!w || capturing) return;
+    e.dataTransfer.dropEffect = 'copy'; hot(true); stage.classList.add('incoming');
+    clearTimeout(outT); outT = setTimeout(() => { if (performance.now() - inner > 200) hot(false); stage.classList.remove('incoming'); }, 260);
+  });
+  addEventListener('drop', (e) => {
+    e.preventDefault(); clearTimeout(outT); stage.classList.remove('incoming');
+    show(true);
+    if (w && !capturing) w.dispatchEvent(new w.DragEvent('drop', { dataTransfer: e.dataTransfer, cancelable: true }));
+  });
+  addEventListener('paste', (e) => {
+    show(true);
+    if (w && !capturing) w.document.body.dispatchEvent(new w.ClipboardEvent('paste', { clipboardData: e.clipboardData, bubbles: true, cancelable: true }));
+  });
+
+  // ---------- drawing this page to a picture (a browser can't photograph itself) ----------
+  function paint(c, el) {                                // boxes, pictures, svg and text, where the page has them
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (cs.visibility === 'hidden' || !r.width) return;
+    c.save();
+    const rr = () => { c.beginPath(); c.roundRect(r.x, r.y, r.width, r.height, parseFloat(cs.borderRadius) || 0); };
+    if (cs.display !== 'inline' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') { rr(); c.fillStyle = cs.backgroundColor; c.fill(); }
+    if (cs.overflow === 'hidden') { rr(); c.clip(); }
+    if (el.localName === 'img') {
+      const nw = el.naturalWidth, nh = el.naturalHeight, k = Math.max(r.width / nw, r.height / nh), sw = r.width / k, sh = r.height / k;
+      if (nw) c.drawImage(el, (nw - sw) / 2, (nh - sh) / 2, sw, sh, r.x, r.y, r.width, r.height);
+    } else if (el.localName === 'svg') {
+      c.translate(r.x, r.y); c.scale(r.width / el.viewBox.baseVal.width, r.height / el.viewBox.baseVal.height); c.fillStyle = cs.color;
+      el.querySelectorAll('path').forEach((p) => c.fill(new Path2D(p.getAttribute('d')), 'evenodd'));
+    } else for (const n of el.childNodes) {
+      if (n.nodeType === 1) { paint(c, n); continue; }
+      if (n.nodeType !== 3 || !n.data.trim()) continue;
+      const lines = [], g = document.createRange();
+      for (let i = 0; i < n.length; i++) {
+        g.setStart(n, i); g.setEnd(n, i + 1); const b = g.getBoundingClientRect(); if (!b.width) continue;
+        const l = lines.at(-1);
+        if (l && Math.abs(l.y - b.y) < 3) { l.s += n.data[i]; l.r = b.right; } else lines.push({ s: n.data[i], x: b.x, y: b.y, h: b.height, r: b.right });
+      }
+      c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; c.textBaseline = 'middle';
+      for (const l of lines) {
+        if (cs.display === 'inline' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') { c.fillStyle = cs.backgroundColor; c.fillRect(l.x, l.y - 2, l.r - l.x, l.h + 4); }
+        c.fillStyle = cs.color; c.fillText(l.s.trimEnd(), l.x, l.y + l.h / 2);
+      }
+    }
+    c.restore();
+  }
+  function camera() {                                    // things are painted once, then placed as they move
+    const S = 2, sprites = new Map();
+    for (const o of FILES) {
+      if (o.el.style.display === 'none') continue;
+      const ow = o.el.offsetWidth, oh = o.el.offsetHeight, glide = o.el.className, keep = o.el.style.transform; o.el.classList.remove('glide'); o.el.style.transform = 'none';
+      const b = stage.getBoundingClientRect(), cv = Object.assign(document.createElement('canvas'), { width: (ow + 8) * S, height: (oh + 8) * S }), c = cv.getContext('2d');
+      c.scale(S, S); c.translate(4 - b.x, 4 - b.y); paint(c, o.el); o.el.style.transform = keep; o.el.className = glide; sprites.set(o, cv);
+    }
+    return (r, scale = S) => {
+      const cv = Object.assign(document.createElement('canvas'), { width: Math.round(r.width * scale), height: Math.round(r.height * scale) }), c = cv.getContext('2d');
+      const b = stage.getBoundingClientRect(), css = getComputedStyle(document.documentElement);
+      c.scale(scale, scale); c.translate(-r.x, -r.y); c.fillStyle = css.backgroundColor; c.fillRect(r.x, r.y, r.width, r.height);
+      paint(c, document.querySelector('footer')); paint(c, icon); paint(c, get);
+      c.translate(b.x, b.y);
+      for (const [o, s] of sprites) c.drawImage(s, o.x - 4, o.y - 4, s.width / S, s.height / S);
+      return cv;
+    };
+  }
+
+  // ---------- capture region / window: the panel steps aside, as in the app ----------
+  const aside = (on) => { capturing = on; stage.classList.toggle('capturing', on); };
+  function pick(mode) {
+    return new Promise((ok) => {
+      const cap = document.createElement('div'), sel = document.createElement('i'); cap.id = 'cap'; cap.className = mode; cap.append(sel); document.body.append(cap);
+      let a = null, r = null;
+      const show = () => { sel.style.display = r ? 'block' : 'none'; if (r) Object.assign(sel.style, { left: r.x + 'px', top: r.y + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+      const done = (v) => { cap.remove(); removeEventListener('keydown', key, true); ok(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+      const under = (e) => FILES.find((o) => inside(e.clientX, e.clientY, o.el.getBoundingClientRect()))?.el.getBoundingClientRect() || new DOMRect(0, 0, innerWidth, innerHeight);
+      addEventListener('keydown', key, true); window.focus();
+      cap.onpointerdown = (e) => { if (e.button) return; cap.setPointerCapture(e.pointerId); a = [e.clientX, e.clientY]; };
+      cap.onpointermove = (e) => {
+        if (mode === 'window') r = under(e);
+        else if (a) r = new DOMRect(Math.min(a[0], e.clientX), Math.min(a[1], e.clientY), Math.abs(a[0] - e.clientX), Math.abs(a[1] - e.clientY));
+        show();
+      };
+      cap.onpointerup = (e) => { if (!a) return; if (mode === 'window') r = under(e); done(r && r.width > 7 && r.height > 7 ? r : null); };
+    });
+  }
+  async function screenshot(mode) {
+    if (capturing) return null;
+    aside(true);
+    try { const r = await pick(mode); return r && camera()(r).toDataURL('image/png'); }
+    finally { aside(false); }
+  }
+
+  // ---------- record: the app's own area picker and Stop bar over this page; the frames play back as one picture ----------
+  let clip = null;
+  const over = (src, css) => {
+    const f = Object.assign(document.createElement('iframe'), { className: 'over', src });
+    f.style.cssText = css + `;color-scheme:${document.documentElement.dataset.theme || 'normal'}`; document.body.append(f); return f;
+  };
+  const once = (f, ...names) => new Promise((ok) => names.forEach((n) => f.addEventListener(n, (e) => ok(e), { once: true })));
+  async function record() {
+    if (capturing) return null;
+    aside(true);
+    const extra = [];
+    try {
+      const reg = over('../app/region.html?v=3', 'inset:0;width:100%;height:100%'); extra.push(reg);
+      reg.regionWindows = () => FILES.map((o) => o.el.getBoundingClientRect());   // Window picks a file here, as the screenshot tool does
+      reg.onload = () => reg.contentWindow.focus();
+      const e = await once(reg, 'region-done', 'region-cancel');
+      if (e.type !== 'region-done') return null;
+      const { x, y, width, height } = e.detail, r = new DOMRect(x, y, width, height);
+      const b = e.detail.bar, bar = over('../app/recbar.html?v=3', `left:${b.x}px;top:${b.y}px;width:${b.width}px;height:${b.height}px`); extra.push(bar);   // takes over from the picker's bar, in its spot
+      await once(bar, 'load'); reg.remove();
+      const area = document.createElement('div'); area.id = 'area'; area.style.cssText = `left:${x - 1}px;top:${y - 1}px;width:${width + 2}px;height:${height + 2}px`;
+      document.body.append(area); extra.push(area);
+      const shoot = camera(), k = Math.min(1.5, 640 / width), frames = [], MS = 100;
+      const t = setInterval(() => { if (frames.length < 100) frames.push(shoot(r, k).toDataURL('image/jpeg', .85)); else bar.dispatchEvent(new Event('region-stop')); }, MS);
+      frames.push(shoot(r, k).toDataURL('image/jpeg', .85));
+      const end = await once(bar, 'region-stop', 'region-discard'); clearInterval(t);
+      if (end.type === 'region-discard') return null;    // the bar's ×
+      const n = frames.length, iw = Math.round(width * k), ih = Math.round(height * k);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${iw}" height="${ih}" viewBox="0 0 ${iw} ${ih}"><style>.f{visibility:hidden;animation:f ${n * MS}ms step-end infinite}@keyframes f{0%{visibility:visible}${100 / n}%{visibility:hidden}}</style>`
+        + frames.map((f, i) => `<image ${i ? `class="f" style="animation-delay:${i * MS}ms"` : ''} width="${iw}" height="${ih}" href="${f}"/>`).join('') + '</svg>';
+      clip = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      return 'Screen Recording.gif';
+    } finally { extra.forEach((n) => n.remove()); aside(false); }
+  }
+
+  // ---------- the panel ----------
+  let tries = 0;
+  function start() {
+    let ok = false; try { ok = !!panel.contentWindow.arena; } catch { /* the browser's error page */ }
+    if (!ok) { if (tries++ < 5) setTimeout(() => { panel.src = '../app/index.html?' + tries; }, 400 * tries); return; }   // it didn't load: ask again
+    panel.removeEventListener('load', start);
+    w = panel.contentWindow; const d = w.document;
+    const css = d.createElement('style');
+    css.textContent = `header, .search, .tabs, .list, footer { transition: opacity .3s .08s; }
+      html.bare :is(header, .search, .tabs, .list, footer) { opacity: 0; visibility: hidden; transition: none; }
+      header { -webkit-app-region: no-drag; } .resize, .grip { display: none; }
+      .grid { max-height: var(--gridmax, 330px); }`;
+    d.head.append(css);
+    const js = d.createElement('script');                // the panel's own state, which its script keeps to itself
+    js.textContent = 'window.panelApp = { state, get tip() { return tipFor; } };'; d.body.append(js); app = w.panelApp; w.$ = (id) => d.getElementById(id);
+
+    const a = w.arena;
+    a.screenshot = screenshot; a.record = record; a.preview = async (p) => (/^Screen Recording/.test(p) ? clip : null);
+    let full = null;
+    a.resizeBy = (dy) => { if (!Number.isFinite(dy)) return; panel.style.height = Math.max(300, Math.round(parseFloat(panel.style.height) + dy)) + 'px'; place(); setTimeout(() => w.snapToRows(), 60); };
+    a.compact = (h) => { full ??= panel.style.height; panel.style.height = Math.round(h) + 'px'; place(); };
+    a.hide = () => { if (full) { panel.style.height = full; full = null; } w.leaveDone(); w.reopenPanel(); };   // closing empties it
+
+    panel.style.height ||= '694px';
+    d.addEventListener('dragover', () => { inner = performance.now(); });
+    // with only the drop area showing, Tab walks the page as usual (in the app it switches views)
+    w.addEventListener('keydown', (e) => { if (e.key === 'Tab' && bare()) e.stopImmediatePropagation(); }, true);
+    new MutationObserver(sync).observe(d.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    sync(); stage.classList.add('ready');
+    requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('moves')));
+    setTimeout(() => say(null), 300);
+  }
+  new ResizeObserver(place).observe(stage);
+  panel.addEventListener('load', start);
+  if (panel.contentDocument?.readyState === 'complete' && panel.contentWindow.arena) start();
+</script>
+<script>
+  // Agentation feedback toolbar and live reload: only on a local server, so they never ship
+  if (['localhost', '127.0.0.1'].includes(location.hostname) && window.top === window) {
+    // off for now; uncomment to bring the toolbar back: const s = document.createElement('script'); s.src = '../../vendor/agentation.js'; s.dataset.endpoint = 'http://localhost:4747'; s.dataset.app = 'mac.are.na home (desktop)'; document.body.appendChild(s);
+    // document.querySelector('footer').style.right = '84px';   // room for the toolbar's button
+    const watched = [location.pathname.endsWith('/') ? location.pathname + 'index.html' : location.pathname, '../theme.js', '../app/index.html'];
+    const stamp = () => Promise.all(watched.map((f) => fetch(f, { method: 'HEAD', cache: 'no-store' }).then((r) => r.headers.get('last-modified') + r.headers.get('content-length')).catch(() => ''))).then((a) => a.join('|'));
+    let first; setInterval(async () => { const now = await stamp(); if (now.split('|').includes('')) return; first ??= now; if (now !== first) location.reload(); }, 1000);   // a request the server dropped isn't a change
+  }
+</script>
+</body>
+</html>

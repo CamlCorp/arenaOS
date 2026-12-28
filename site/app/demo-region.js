@@ -3,6 +3,7 @@ window.region = {
   done: (rect) => window.frameElement?.dispatchEvent(new CustomEvent('region-done', { detail: rect })),
   cancel: () => window.frameElement?.dispatchEvent(new CustomEvent('region-cancel')),
   stop: () => window.frameElement?.dispatchEvent(new CustomEvent('region-stop')),
+  discard: () => window.frameElement?.dispatchEvent(new CustomEvent('region-discard')),
   windows: async () => window.frameElement?.regionWindows?.() || [],   // what Window can pick: the page says
 };
 
