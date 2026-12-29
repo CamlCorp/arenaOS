@@ -15,6 +15,7 @@ const net = require('net');
 const DEMO = process.argv.includes('--demo');
 const arena = require(DEMO ? './demo' : './api');
 const logo = require('./logo');
+const stats = require('./stats');
 
 // The tools work from anywhere, in the order the panel shows them, carrying on from macOS's own ⌘⇧3, 4 and 5.
 // While the app runs these keys are taken from every other app (⌘⇧6 is also macOS's Touch Bar screenshot, on Macs with one).
@@ -192,6 +193,7 @@ function fadeIn() {
 }
 
 function show(payload = {}) {
+  stats.opened();
   const wasVisible = win.isVisible();
   if (!wasVisible) {
     detached = false;
@@ -295,7 +297,7 @@ async function open(payload = {}) {
 // (default) or, with After Capture › Open Panel, drop the panel down with it in the Images view.
 // Pressing ⌘⇧6 while the panel is open captures another region and adds it to the grid.
 let capturing = false;
-async function captureThenOpen(mode = 'region') {   // mode: 'region' (⌘⇧6) or 'window'
+async function captureThenOpen(mode = 'region', via = 'menu') {   // mode: 'region' (⌘⇧6) or 'window'
   if (capturing) return;
   capturing = true;
   const wasVisible = win.isVisible();
@@ -303,12 +305,12 @@ async function captureThenOpen(mode = 'region') {   // mode: 'region' (⌘⇧6) 
   // with those files, ready to connect. With nothing selected it captures as usual.
   if (!wasVisible && frontAppName() === 'Finder') {
     const paths = await finderSelection();
-    if (paths.length) { capturing = false; return show({ paths }); }
+    if (paths.length) { capturing = false; return show({ paths, via: 'finder' }); }
   }
   // Default: the shot pops up as a small preview card in the bottom-right corner (like CleanShot)
   // instead of opening the full panel. With the panel already open, ⌘⇧6 still adds to it.
   if (!wasVisible && afterCapture() === 'preview') {
-    const shot = await grab(mode);
+    const shot = await grab(mode, via);
     capturing = false;
     if (shot) showPeek(shot); else giveBack();   // Esc during capture
     return;
@@ -316,18 +318,19 @@ async function captureThenOpen(mode = 'region') {   // mode: 'region' (⌘⇧6) 
   const front = wasVisible ? null : frontAppName();
   suppressBlur = true;
   if (wasVisible) win.hide();
-  const shot = await grab(mode);
+  const shot = await grab(mode, via);
   suppressBlur = false;
   capturing = false;
   if (!shot) return leave();   // Esc
-  show({ keep: wasVisible, shot });
+  show({ keep: wasVisible, shot, via });
   if (!wasVisible) {
     const tab = front && front !== app.getName() ? await frontTab(front) : null;
     win.webContents.send('source', tab);
   }
 }
 
-async function grab(mode) {
+async function grab(mode, via) {
+  stats.captureStarted(mode, via);
   // mode: 'window' (click a window, like ⌘⇧4 then Space) or 'region' (drag a selection)
   const file = path.join(os.tmpdir(), `arena-shot-${Date.now()}.png`);
   const args = mode === 'window' ? ['-i', '-w', '-o', '-x', file] : ['-i', '-s', '-x', file];
@@ -337,6 +340,7 @@ async function grab(mode) {
   if (!fs.existsSync(file)) return null;
   const dataURL = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
   fs.unlinkSync(file);
+  stats.captureFinished(mode);
   return dataURL;
 }
 
@@ -354,13 +358,13 @@ function createTray() {
   tray.on('click', () => (recording ? stopRecording() : toggle()));
   tray.on('right-click', () => tray.popUpContextMenu(appMenu()));
   tray.on('drag-enter', () => { if (!win.isVisible()) open(); });
-  tray.on('drop-files', (_e, files) => show({ paths: files }));
-  tray.on('drop-text', (_e, text) => show({ text }));
+  tray.on('drop-files', (_e, files) => show({ paths: files, via: 'drag' }));
+  tray.on('drop-text', (_e, text) => show({ text, via: 'drag' }));
 }
 
-function panelAct(act) {
+function panelAct(act, via) {
   if (!win.isVisible()) show({ keep: true });
-  win.webContents.send('act', act);
+  win.webContents.send('act', act, via);
 }
 
 // npm run demo only: back to the very first open, signed out
@@ -371,6 +375,8 @@ function restartDemo() {
   loadPanel();
 }
 const restartItem = () => (DEMO ? [{ label: 'Restart Demo', click: restartDemo }, { type: 'separator' }] : []);
+
+const sharing = () => pref('stats') !== false;   // stats.js: counts only, on unless switched off
 
 function appMenu() {
   const signedIn = arena.isSignedIn();
@@ -399,6 +405,7 @@ function appMenu() {
       label: 'Open at Login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }),
     },
+    { label: 'Share Anonymous Usage', type: 'checkbox', checked: sharing(), click: (m) => setPref('stats', m.checked) },
     { type: 'separator' },
     { label: 'Quit arenaOS', accelerator: 'Command+Q', click: () => app.quit() },
     { type: 'separator' },
@@ -412,13 +419,15 @@ function appMenu() {
 
 // auth — everything goes to the Are.na API, so you have to be signed in
 ipcMain.handle('auth:status', () => arena.status());
-ipcMain.handle('auth:token', async (_e, t) => { forgetChannels(); return arena.signInWithToken(t); });
+async function signIn(how) {
+  stats.signInStarted();
+  try { const user = await how(); forgetChannels(); stats.signedIn(); return user; } catch (e) { stats.signInFailed(e); throw e; }
+}
+ipcMain.handle('auth:token', (_e, t) => signIn(() => arena.signInWithToken(t)));
 // The panel hides like any other click-away while the browser is up; the success (or error)
 // page's button brings it back via setReturnHandler below.
 ipcMain.on('auth:cancel', () => arena.cancelSignIn());
-ipcMain.handle('auth:oauth', async () => {
-  const user = await arena.signInWithOAuth({ pageStyle: signinPage() }); forgetChannels(); return user;
-});
+ipcMain.handle('auth:oauth', () => signIn(() => arena.signInWithOAuth({ pageStyle: signinPage() })));
 const bringBack = () => { app.focus({ steal: true }); show({ keep: true }); };
 arena.setReturnHandler(bringBack);
 // arenaos://open (the sign-in page's button, when the sign-in server has already gone) opens the panel
@@ -473,20 +482,24 @@ ipcMain.handle('channels:list', () => {
 });
 const signedInOrThrow = () => { if (!arena.isSignedIn()) throw new Error('Sign in to Are.na first'); };
 ipcMain.handle('channels:search', (_e, q) => (arena.isSignedIn() ? arena.searchChannels(q) : []));
+const fresh = new Set();   // channels made here that nothing has gone into yet
 ipcMain.handle('channels:create', async (_e, { title, status }) => {
   signedInOrThrow();
   const ch = await arena.createChannel(title, status);
+  fresh.add(ch.slug);
   const c = cachedChannels();
   if (c) storeChannels([ch, ...c.list.filter((x) => x.slug !== ch.slug)]);
   return ch;
 });
-ipcMain.handle('blocks:save', async (_e, { items, channels }) => {
+ipcMain.handle('blocks:save', async (e, { items, channels }) => {
   // the channels you just used move to the top of "recent" right away; the real order follows
   const c = cachedChannels();
   if (c) storeChannels([...channels.map((sl) => c.list.find((x) => x.slug === sl)).filter(Boolean),
     ...c.list.filter((x) => !channels.includes(x.slug))]);
-  signedInOrThrow();
-  const res = await arena.saveBlocks(items, channels);
+  const card = !!peekFor(e);   // from the corner preview; it may be gone by the time this is done
+  let res;
+  try { signedInOrThrow(); res = await arena.saveBlocks(items, channels); } catch (err) { stats.connectFailed(err); throw err; }
+  stats.connected(card ? items.map((it) => ({ ...it, via: 'preview' })) : items, channels.filter((sl) => fresh.delete(sl)).length > 0);
   refreshChannelsSoon();
   return res;
 });
@@ -510,7 +523,7 @@ ipcMain.handle('pick', async () => {
 ipcMain.handle('screenshot', async (_e, mode) => {
   suppressBlur = true;
   win.hide();
-  const dataURL = await grab(mode);
+  const dataURL = await grab(mode, 'button');
   if (dataURL) show({ keep: true }); else leave();   // Esc
   suppressBlur = false;
   return dataURL;
@@ -611,7 +624,8 @@ ipcMain.on('region:discard', () => { if (recording) { recording.discard = true; 
 const RECORDINGS = path.join(os.tmpdir(), 'arena-recordings');
 
 // Pick what to record and record it until Stop. Resolves with the finished .mov, or null if cancelled or discarded.
-async function recordRegion() {
+async function recordRegion(via) {
+  stats.captureStarted('recording', via);
   left = false;
   fs.mkdirSync(RECORDINGS, { recursive: true });
   const file = path.join(RECORDINGS, `Screen Recording ${new Date().toISOString().slice(0, 19).replace(/:/g, '.')}.mov`);
@@ -655,16 +669,16 @@ async function recordRegion() {
   tray.setTitle('');
   if (discard) { fs.rmSync(file, { force: true }); return null; }
   if (left) { shell.trashItem(file).catch(() => {}); return null; }   // Esc drops it, but it's easy to hit by mistake: the Trash still has it
-  try { if (fs.statSync(file).size > 0) return file; } catch {}   // Stop (SIGINT) means the file is already finished
+  try { if (fs.statSync(file).size > 0) { stats.captureFinished('recording'); return file; } } catch {}   // Stop (SIGINT) means the file is already finished
   return null;
 }
 
 // Record from the panel: the result lands in its Desktop view (GIF by default; the video if that fails).
-ipcMain.handle('record', async () => {
+ipcMain.handle('record', async (_e, via) => {
   if (alreadyRecording()) return null;
   suppressBlur = true;
   win.hide();
-  const mov = await recordRegion();
+  const mov = await recordRegion(via);
   suppressBlur = false;
   if (left) return null;   // Esc: out, not back to the panel
   show({ keep: true });
@@ -677,13 +691,13 @@ ipcMain.handle('record', async () => {
 
 // Record from the menu / ⌘⇧7: like ⌘⇧6, the result goes to the corner card when After Capture is
 // "Show Preview in Corner" and the panel is closed; otherwise it opens in the panel.
-async function recordThenOpen() {
+async function recordThenOpen(via = 'menu') {
   if (alreadyRecording()) return;
-  if (win.isVisible() || afterCapture() !== 'preview') return panelAct('record');
-  const mov = await recordRegion();
+  if (win.isVisible() || afterCapture() !== 'preview') return panelAct('record', via);
+  const mov = await recordRegion(via);
   if (!mov) return;
   const gif = await toGif(mov, RECORDINGS);
-  if (gif) showPeek({ path: gif }); else show({ paths: [mov] });
+  if (gif) showPeek({ path: gif }); else show({ paths: [mov], via });
 }
 
 // Recordings become GIFs (so they play inline on Are.na as Image blocks), using ffmpeg if it's
@@ -802,6 +816,7 @@ ipcMain.on('glide', (_e, to) => {
   }, 12);
 });
 ipcMain.on('intro', (_e, step) => { if (['tour', 'small', 'done'].includes(step)) setPref('intro', step); });
+ipcMain.on('tour', (_e, how, step) => stats.tourEnded(how, step));
 let compactFrom = null;
 function uncompact() {
   if (compactFrom === null) return;
@@ -835,7 +850,7 @@ const ADD_SOCK = () => path.join(app.getPath('userData'), 'add.sock');
 function addPaths(lines) {
   const paths = lines.map((l) => l.trim()).filter((p) => p && path.isAbsolute(p) && fs.existsSync(p));
   console.log(`Add to Are.na: ${paths.length} item${paths.length === 1 ? '' : 's'}`);
-  if (paths.length) show({ paths });
+  if (paths.length) show({ paths, via: 'finder' });
 }
 function listenForAdds() {
   try { fs.unlinkSync(ADD_SOCK()); } catch {}
@@ -996,10 +1011,10 @@ ipcMain.handle('peek:save', (e) => {
 ipcMain.on('peek:expand', (e) => {
   const p = peekFor(e);
   if (!p) return;
-  if (!/\.png$/i.test(p.file)) { const paths = [p.file]; p.win.destroy(); return show({ keep: win.isVisible(), paths }); }
+  if (!/\.png$/i.test(p.file)) { const paths = [p.file]; p.win.destroy(); return show({ keep: win.isVisible(), paths, via: 'preview' }); }
   const shot = `data:image/png;base64,${fs.readFileSync(p.file).toString('base64')}`;
   p.win.destroy();
-  show({ keep: win.isVisible(), shot });
+  show({ keep: win.isVisible(), shot, via: 'preview' });
 });
 ipcMain.on('peek:open', (_e, where) => {
   if (where?.url && ours(where.url)) shell.openExternal(where.url);
@@ -1104,13 +1119,15 @@ app.whenReady().then(() => {
   NOTCHED = (pref('surface') || 'menubar') === 'notch';
   GLASS = !NOTCHED && pref('look') === 'glass';
   if (NOTCHED) nativeTheme.themeSource = 'dark';   // the notch is black
+  stats.start({ allowed: sharing, version: require('./package.json').version });
+  stats.opened();
   createWindow();
   listenForAdds();
   listenForFinder();
   arena.status().then(() => refreshChannelsSoon()).catch(() => {});   // warm the channel list
   if (launchAdds().length) win.webContents.once('did-finish-load', () => setTimeout(() => addPaths(launchAdds()), 300));
   if (NOTCHED) showHotspot(); else createTray();
-  const globalActs = { region: () => captureThenOpen('region'), window: () => captureThenOpen('window'), record: () => recordThenOpen(), pick: () => panelAct('pick') };
+  const globalActs = { region: () => captureThenOpen('region', 'shortcut'), window: () => captureThenOpen('window', 'shortcut'), record: () => recordThenOpen('shortcut'), pick: () => panelAct('pick') };
   for (const [act, key] of Object.entries(GLOBAL_KEYS)) {
     if (!globalShortcut.register(key, globalActs[act])) console.error(`Could not register ${key} — another app owns it.`);
   }

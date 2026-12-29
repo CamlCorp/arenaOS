@@ -22,6 +22,19 @@ If you download it in a browser instead, open the disk image and drag arenaOS in
 
 Hold ⌘⇧ and press a number, from any app: 6 captures a region, 7 records the screen as a GIF, 8 captures a window, 9 chooses files. Esc gets you out of anything.
 
+## Privacy
+
+The app counts how it's used, anonymously, through [Aptabase](https://aptabase.com):
+
+- it was opened, once a day
+- the tour was finished, skipped or left for a tool, and at which step
+- a sign-in started, worked or failed, and the kind of failure (cancelled, timed out, offline…)
+- a capture started or finished, with which tool, and whether from a shortcut, the menu or a button
+- something was connected: its type (screenshot, recording, file…), how it was added (shortcut, drag, paste…), how many, and whether the channel was new
+- connecting failed, and the kind of failure
+
+Each count carries the app and macOS versions and a random session number. Never what you connected, your channels or your Are.na account. To switch it off, open the ⋯ menu and untick **Share Anonymous Usage**.
+
 ## Run it
 
 ```sh
