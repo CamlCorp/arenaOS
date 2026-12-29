@@ -1,7 +1,8 @@
 // Are.na API v3 client + sign-in (personal access token, or OAuth 2 with PKCE via loopback redirect).
-// Token is stored encrypted with Electron safeStorage (macOS Keychain-backed).
+// The token is kept in a file only this Mac account can read, not in the Keychain: the app has no Developer ID, so
+// macOS takes every new version for a different app and asks for the login password before letting it in.
 
-const { app, safeStorage, shell } = require('electron');
+const { app, shell } = require('electron');
 const crypto = require('crypto');
 const http = require('http');
 const path = require('path');
@@ -14,7 +15,8 @@ const OAUTH_PORT = 53682;
 const REDIRECT_URI = `http://127.0.0.1:${OAUTH_PORT}/callback`;
 const TOKEN_PAGE = 'https://www.are.na/developers/personal-access-tokens';
 
-const sessionFile = () => path.join(app.getPath('userData'), 'session.bin');
+const sessionFile = () => path.join(app.getPath('userData'), 'session');
+const oldSession = () => path.join(app.getPath('userData'), 'session.bin');   // up to 1.0.4, locked with the Keychain; never opened
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
 
 let token = null;
@@ -30,20 +32,19 @@ const clientId = () => process.env.ARENA_CLIENT_ID || config().clientId || CLIEN
 // ---------- token storage ----------
 
 function loadToken() {
-  try {
-    const buf = fs.readFileSync(sessionFile());
-    token = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : null;
-  } catch { token = null; }
+  try { token = fs.readFileSync(sessionFile(), 'utf8').trim() || null; } catch { token = null; }
   return token;
 }
 function storeToken(t) {
   token = t;
   fs.mkdirSync(path.dirname(sessionFile()), { recursive: true });
-  fs.writeFileSync(sessionFile(), safeStorage.encryptString(t), { mode: 0o600 });
+  fs.rmSync(sessionFile(), { force: true });   // so it's always made anew, private from the start
+  fs.writeFileSync(sessionFile(), t, { mode: 0o600 });
+  fs.rmSync(oldSession(), { force: true });
 }
 function signOut() {
   token = null; me = null;
-  try { fs.unlinkSync(sessionFile()); } catch {}
+  for (const f of [sessionFile(), oldSession()]) fs.rmSync(f, { force: true });
 }
 
 // ---------- http ----------
