@@ -1,4 +1,4 @@
-# mac.are.na
+# arenaOS
 
 ## Feedback from the site (Agentation)
 The site's pages load the Agentation toolbar, which syncs annotations to the agentation MCP server at

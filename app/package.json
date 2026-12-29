@@ -1,0 +1,26 @@
+{
+  "name": "arenaos",
+  "version": "1.0.3",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "finder": "sh finder/build.sh",
+    "icon": "electron icon.js",
+    "brand": "node brand.js",
+    "postinstall": "node brand.js",
+    "agentation": "npm install --no-save --ignore-scripts agentation@3 react@19 react-dom@19 esbuild@0.28 && esbuild agentation/mount.jsx --bundle --minify --format=iife --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=vendor/agentation.js",
+    "site": "node ../website/make-panel.js",
+    "preview": "node ../website/preview.js",
+    "dist": "node dist.js",
+    "installer": "electron installer/background.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "arenaOS: save anything on your Mac to Are.na",
+  "devDependencies": {
+    "electron": "^45.6.1"
+  },
+  "productName": "arenaOS"
+}

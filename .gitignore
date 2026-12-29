@@ -1,4 +1,4 @@
 node_modules/
 .DS_Store
-finder/build/*.app/
+app/finder/build/*.app/
 dist/
