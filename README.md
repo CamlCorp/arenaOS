@@ -4,7 +4,7 @@ A menu bar app for Mac that captures anything on screen straight into your Are.n
 
 **Site:** https://camlcorp.github.io/arenaOS/
 
-<a href="https://camlcorp.github.io/arenaOS/website/"><picture><source media="(prefers-color-scheme: dark)" srcset="website/readme/dark.png"><img src="website/readme/light.png" alt="The arenaOS site, as a Mac desktop: files, a screenshot and a recording around a box that says Drag anything in, with Finder and arenaOS in the Dock"></picture></a>
+<a href="https://camlcorp.github.io/arenaOS/website/"><picture><source media="(prefers-color-scheme: dark)" srcset="website/readme/dark.png"><img src="website/readme/light.png" alt="The arenaOS site, as a Mac desktop: files, a screenshot and a recording around a box that says Drag into Are.na, with Finder and arenaOS in the Dock"></picture></a>
 
 ## Download
 
