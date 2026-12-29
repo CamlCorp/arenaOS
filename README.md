@@ -2,9 +2,9 @@
 
 A menu bar app for Mac that captures anything on screen straight into your Are.na channels, plus its marketing site.
 
-**Site:** https://camlcorp.github.io/arenaOS/
+**Site:** https://c-a-m-e-l.org/arena-os
 
-<a href="https://camlcorp.github.io/arenaOS/website/"><picture><source media="(prefers-color-scheme: dark)" srcset="website/readme/dark.png"><img src="website/readme/light.png" alt="The arenaOS site, as a Mac desktop: files, a screenshot and a recording around a box that says Drag into Are.na, with Finder and arenaOS in the Dock"></picture></a>
+<a href="https://c-a-m-e-l.org/arena-os"><picture><source media="(prefers-color-scheme: dark)" srcset="website/readme/dark.png"><img src="website/readme/light.png" alt="The arenaOS site, as a Mac desktop: files, a screenshot and a recording around a box that says Drag into Are.na, with Finder and arenaOS in the Dock"></picture></a>
 
 ## Download
 
@@ -38,7 +38,8 @@ npm run dist       # build the downloads into app/dist/
 - `app/`: the Electron app. `main.js`, `api.js`, `*-preload.js`, `panel.html` and the other `*.html`; run every `npm` command here
   - `finder/`: Finder Sync extension and quick action
   - `installer/`: the window the download opens
-- `website/`: the website. `website/index.html` is the page (the root `index.html` sends people there); `website/app/` holds the app screens it plays, copied in by `npm run site`
-- `index.html` and `install.sh` stay at the top: the website's address and the install command point at them
+- `website/`: the website. `website/index.html` is the page (live at https://c-a-m-e-l.org/arena-os); `website/app/` holds the app screens it plays, copied in by `npm run site`
+  - `website/to-camel.js` copies it into the camel.com repo, which serves it at c-a-m-e-l.org/arena-os
+- `index.html` sends people to the website; `install.sh` stays at the top because the install command points at it
 
 Earlier pages, design studies and the scripts that recorded the demo videos are kept outside this folder, in `../arenaOS-archive/`, under the paths they had before (`site/` is now `website/`).
