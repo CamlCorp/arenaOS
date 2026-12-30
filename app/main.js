@@ -145,25 +145,41 @@ function createWindow() {
   withAgentation(win, 'arenaOS panel');
   // First run: 'tour' (the tools one by one), 'small' if they used a tool but added nothing yet (just the
   // tools), then 'done' for good. Anyone already signed in when this arrived knows the app.
-  const firstRun = !pref('intro') && !arena.isSignedIn();
   if (DEMO) setPref('intro', 'tour');
   else if (!pref('intro')) setPref('intro', arena.isSignedIn() ? 'done' : 'tour');
   loadPanel();
-  if (DEMO || firstRun) win.webContents.once('did-finish-load', () => setTimeout(() => show(), 300));   // say hello: it only lives in the menu bar
+  // opened by hand: show the panel, or it'd look like nothing happened. Not when it starts by itself at login,
+  // or was started to add files (that opens the panel with them)
+  if (!app.getLoginItemSettings().wasOpenedAtLogin && !launchAdds().length) win.webContents.once('did-finish-load', () => setTimeout(() => { show(); holdOpen(3000); }, 300));
   win.on('blur', hideIfAway);
   // Belt and braces: a panel window doesn't always get 'blur' (e.g. shown without ever
   // becoming key), so while it's open, check that it still has focus.
   win.on('show', () => {
     clearInterval(awayWatch);
-    awayWatch = setInterval(() => { if (!win.isVisible()) return clearInterval(awayWatch); if (!win.isFocused()) hideIfAway(); }, 300);
+    awayWatch = setInterval(() => { if (win.isDestroyed() || !win.isVisible()) return clearInterval(awayWatch); if (!win.isFocused()) hideIfAway(); }, 300);
   });
   win.on('moved', () => { if (NOTCHED) return; detached = true; win.webContents.send('detached', true); });
   if (!NOTCHED && !GLASS) nativeTheme.on('updated', () => win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff'));
 }
 
+// Opening the app opens the panel. macOS is still handing focus around then (its "downloaded from the
+// internet" question, the Dock icon arriving), so losing it doesn't count as clicking away until that's settled
+// and the panel has had it.
+let holding = null;
+function holdOpen(ms) {
+  clearTimeout(holding?.timer);
+  const mine = holding = {};
+  const end = () => { if (holding === mine) holding = null; };
+  mine.timer = setTimeout(() => {
+    if (win.isDestroyed()) return;
+    if (!win.isVisible() || win.isFocused()) end(); else win.once('focus', end);
+  }, ms);
+}
+
 // Clicked somewhere else → hide (even if the panel was dragged off the menu bar).
 function hideIfAway() {
-  if (suppressBlur || picking || menuOpen || !win.isVisible() || win.webContents.isDevToolsOpened()) return;
+  if (win.isDestroyed()) return;
+  if (holding || suppressBlur || picking || menuOpen || !win.isVisible() || win.webContents.isDevToolsOpened()) return;
   if (BrowserWindow.getFocusedWindow() === win) return;
   hide(true);
 }
@@ -1108,7 +1124,7 @@ app.whenReady().then(() => {
       { label: 'Capture Region', click: () => captureThenOpen() },
       { label: 'Open Panel', click: () => open() },
     ]));
-    app.on('activate', () => { if (!win.isVisible()) open(); });
+    app.on('activate', () => { if (!win.isVisible()) { open(); holdOpen(1000); } });
     app.on('did-resign-active', () => { if (win && !win.isDestroyed()) hideIfAway(); });
   }
   // floating 'panel' windows can switch the app to a background-only (no Dock icon) app, so ask
