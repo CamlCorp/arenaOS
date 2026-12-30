@@ -17,12 +17,13 @@ http.createServer((req, res) => {
   fs.stat(file, (err, st) => {
     if (err) return end(404, {}, 'Not found');
     if (st.isDirectory()) return end(301, { Location: `${p}/` });
+    const changed = { 'Last-Modified': st.mtime.toUTCString() };   // the open page looks at this, and reloads itself after an edit
     const type = TYPES[path.extname(p).slice(1)] || 'application/octet-stream';
-    if (type.startsWith('text/html')) return end(200, { 'Content-Type': type }, fs.readFileSync(file, 'utf8').replaceAll(LIVE, '/app/dist/'));
+    if (type.startsWith('text/html')) return end(200, { 'Content-Type': type, ...changed }, fs.readFileSync(file, 'utf8').replaceAll(LIVE, '/app/dist/'));
     const r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');   // Safari asks for video in pieces
     const from = r ? +r[1] : 0, to = r && r[2] ? Math.min(+r[2], st.size - 1) : st.size - 1;
     if (r && from > to) return end(416, { 'Content-Range': `bytes */${st.size}` });
-    res.writeHead(r ? 206 : 200, { 'Content-Type': type, 'Content-Length': to - from + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
+    res.writeHead(r ? 206 : 200, { 'Content-Type': type, 'Content-Length': to - from + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...changed,
       ...(r ? { 'Content-Range': `bytes ${from}-${to}/${st.size}` } : {}) });
     if (req.method === 'HEAD' || !st.size) return res.end();
     fs.createReadStream(file, { start: from, end: to }).on('error', () => res.destroy()).pipe(res);
