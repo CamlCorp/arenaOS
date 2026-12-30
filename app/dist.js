@@ -14,9 +14,9 @@ const run = promisify(execFile);
 const NAME = 'arenaOS';
 const { version, main } = require('./package.json');
 const OUT = path.join(__dirname, 'dist');
-const FILES = [main, 'api.js', 'auth-page.js', 'logo.js', 'stats.js',
-  'preload.js', 'notch-preload.js', 'peek-preload.js', 'region-preload.js',
-  'panel.html', 'hotspot.html', 'notch.html', 'peek.html', 'recbar.html', 'region.html',
+const FILES = [main, 'api.js', 'auth-page.js', 'logo.js', 'stats.js', 'captures.js',
+  'preload.js', 'notch-preload.js', 'peek-preload.js', 'region-preload.js', 'access-preload.js',
+  'panel.html', 'hotspot.html', 'notch.html', 'peek.html', 'recbar.html', 'region.html', 'access.html',
   'assets/icon.png', 'assets/signin-demo.mp4'];
 const PLIST = {
   CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleIdentifier: 'na.are.mac',

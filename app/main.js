@@ -16,6 +16,7 @@ const DEMO = process.argv.includes('--demo');
 const arena = require(DEMO ? './demo' : './api');
 const logo = require('./logo');
 const stats = require('./stats');
+const captures = require('./captures');
 
 // The tools work from anywhere, in the order the panel shows them, carrying on from macOS's own ⌘⇧3, 4 and 5.
 // While the app runs these keys are taken from every other app (⌘⇧6 is also macOS's Touch Bar screenshot, on Macs with one).
@@ -323,6 +324,7 @@ async function captureThenOpen(mode = 'region', via = 'menu') {   // mode: 'regi
     const paths = await finderSelection();
     if (paths.length) { capturing = false; return show({ paths, via: 'finder' }); }
   }
+  if (!(await screenReady())) { capturing = false; return; }
   // Default: the shot pops up as a small preview card in the bottom-right corner (like CleanShot)
   // instead of opening the full panel. With the panel already open, ⌘⇧6 still adds to it.
   if (!wasVisible && afterCapture() === 'preview') {
@@ -355,10 +357,144 @@ async function grab(mode, via) {
   grabbing = false; syncEsc();
   if (!fs.existsSync(file)) return null;
   const dataURL = `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
-  fs.unlinkSync(file);
+  if (captures.keep(CAPTURES(), file, shotName()) === file) fs.rmSync(file, { force: true });   // couldn't be kept
   stats.captureFinished(mode);
   return dataURL;
 }
+
+// ---------- screen recording permission ----------
+// macOS shows a screenshot or recording only the wallpaper until arenaOS is allowed under Screen Recording. So a
+// screenshot or recording tried without it brings up the panel to ask, instead. Turn On opens that list in System Settings,
+// with a small card beside it (access.html) holding the app's icon to drag in; the card goes once it's allowed.
+
+const ACCESS = { width: 400, height: 120, pad: 14, gap: 8, side: 230 };   // side: System Settings' sidebar, so the card is centred on the list
+const SCREEN_LIST = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture';
+const jxa = (script) => ['-l', 'JavaScript', '-e', script];
+
+// A running app keeps the answer it had when it started, so a new process is asked (it counts as arenaOS, as
+// screencapture does). If that can't be told, captures go ahead.
+function canSee() {
+  if (process.env.ARENA_NO_SCREEN) return Promise.resolve(fs.existsSync(process.env.ARENA_NO_SCREEN));   // debug: not allowed until this file exists
+  if (systemPreferences.getMediaAccessStatus('screen') === 'granted') return Promise.resolve(true);
+  return new Promise((resolve) => execFile('/usr/bin/osascript', jxa("ObjC.import('CoreGraphics'); ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]); $.CGPreflightScreenCaptureAccess()"),
+    { timeout: 3000 }, (err, out) => resolve(!!err || !/^(false|0)\s*$/.test(out))));
+}
+// before a capture: true if it can go ahead; if not, the panel asks
+async function screenReady() {
+  if (await canSee()) return true;
+  if (!win.isVisible()) { show({ keep: true }); holdOpen(1000); }
+  win.webContents.send('screen:ask');
+  return false;
+}
+ipcMain.on('screen:on', () => { holding = null; hide(true); openAccess(); });
+
+// Prints where the System Settings window is, each time that changes; "null" when it isn't on screen. away: another
+// app is in front of it (macOS's own password question doesn't count: it isn't a regular app). asking: one of macOS's
+// own questions is up.
+const SETTINGS_WINDOW = `ObjC.import('CoreGraphics'); ObjC.import('AppKit'); ObjC.bindFunction('getppid', ['int', []]);
+const out = $.NSFileHandle.fileHandleWithStandardOutput;
+let last = '';
+while ($.getppid() !== 1) {
+ try {   // System Settings can quit halfway through a look
+  const a = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.apple.systempreferences');
+  const pid = a.count ? a.firstObject.processIdentifier || 0 : 0;
+  const all = pid ? ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) : [];
+  const asking = all.some((w) => w.kCGWindowOwnerName === 'UserNotificationCenter' && w.kCGWindowBounds.Height > 100);
+  const w = all.filter((w) => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0 && w.kCGWindowBounds.Height > 250)
+    .map((w) => w.kCGWindowBounds)[0];
+  const f = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  const away = !f.isNil() && f.activationPolicy == 0 && ![pid, ${process.pid}].includes(f.processIdentifier);
+  const s = JSON.stringify(w ? { x: w.X, y: w.Y, width: w.Width, height: w.Height, away, asking } : null);
+  if (s !== last) { out.writeData($(s + '\\n').dataUsingEncoding(4)); last = s; }
+ } catch (e) {}
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
+}`;
+let access = null;   // { win, watch, poll, gone }
+function openAccess() {
+  shell.openExternal(SCREEN_LIST);
+  if (access) return;
+  const w = new BrowserWindow({
+    width: ACCESS.width, height: ACCESS.height, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, type: 'panel',
+    focusable: false, acceptFirstMouse: true, roundedCorners: false,   // never takes the keyboard from System Settings
+    webPreferences: { preload: path.join(__dirname, 'access-preload.js') },
+  });
+  w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  const a = access = { win: w, gone: null };
+  w.loadFile('access.html');
+  w.on('closed', () => { if (access === a) closeAccess(); });
+  a.watch = execFile('/usr/bin/osascript', jxa(SETTINGS_WINDOW), () => { if (access === a) accessOver(); });   // it stopped: don't leave the card behind
+  let buf = '';
+  a.watch.stdout.on('data', (d) => {
+    const lines = (buf += d).split('\n'); buf = lines.pop();
+    if (lines.length && access === a) try { placeAccess(JSON.parse(lines.at(-1))); } catch {}
+  });
+  a.giveUp = setTimeout(() => { if (access === a && !a.seen) accessOver(); }, 15000);   // System Settings never came
+  const poll = async () => {
+    if (access !== a) return;
+    if (!(await canSee())) { if (access === a) a.poll = setTimeout(poll, 1000); return; }
+    if (access !== a) return;
+    a.allowed = true;
+    await askEarly(a);
+    if (access !== a) return;
+    a.done = true;
+    w.webContents.send('access:step', 'done');
+    a.poll = setTimeout(accessOver, 2500);   // long enough to read the shortcut
+  };
+  a.poll = setTimeout(poll, 1000);
+}
+// macOS has a second question for apps that capture without its own window picker, put after their first capture. A
+// one-pixel capture, thrown away, brings it up now instead of over the first real one. That capture doesn't wait for
+// the answer, so the card says what to do until the question has gone. It may not come: macOS remembers the answer.
+async function askEarly(a) {
+  if (!process.env.ARENA_NO_SCREEN) {
+    const file = path.join(os.tmpdir(), `arena-first-${Date.now()}.png`);
+    await new Promise((resolve) => execFile('/usr/sbin/screencapture', ['-x', '-R0,0,1,1', file], { timeout: 5000 }, () => resolve()));
+    fs.rmSync(file, { force: true });
+  }
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (let i = 0; i < 20 && !a.asking && access === a; i++) await wait(100);
+  if (!a.asking || access !== a) return;
+  a.win.webContents.send('access:step', 'last');
+  while (a.asking && access === a) await wait(100);
+}
+// Just under the System Settings window, or over its bottom edge when there's no room below.
+function placeAccess(b) {
+  const a = access;
+  clearTimeout(a.gone);
+  if (b) a.asking = b.asking;
+  if (!b) {   // closed or minimised; it can also blink out for a moment while it opens
+    if (a.seen) { a.win.hide(); if (!a.done) a.gone = setTimeout(() => { if (access === a) accessOver(); }, 1500); }
+    return;
+  }
+  if (b.away && !b.asking && a.seen) return a.win.hide();   // still open, behind something else: the card comes back with it
+  a.seen = true;
+  const { workArea: r } = screen.getDisplayMatching(b), { width, height, pad, gap, side } = ACCESS;
+  const under = b.y + b.height + gap - pad, fits = under + height - pad <= r.y + r.height;
+  const x = Math.round(Math.min(Math.max(b.x + side + (b.width - side - width) / 2, r.x), r.x + r.width - width));
+  const y = Math.round(fits ? under : Math.min(b.y + b.height, r.y + r.height) - height);
+  a.win.setPosition(x, y);
+  if (!a.win.isVisible()) a.win.showInactive();
+}
+function closeAccess() {
+  const a = access;
+  if (!a) return;
+  access = null;
+  clearTimeout(a.poll); clearTimeout(a.gone); clearTimeout(a.giveUp);
+  a.watch.kill();
+  if (!a.win.isDestroyed()) a.win.destroy();
+}
+// back to the panel, ready to capture; without the permission the next try asks again
+function accessOver() {
+  closeAccess();
+  show({ keep: true }); holdOpen(2000);   // keep: with whatever was already in it
+}
+ipcMain.on('access:drag', (e) => {
+  if (!access || access.allowed) return;
+  const bundle = path.resolve(process.execPath, '..', '..', '..');
+  e.sender.startDrag({ file: bundle, icon: nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 64 }) });
+});
+app.on('will-quit', closeAccess);
 
 function toggle() {
   if (win.isVisible() && win.isFocused()) return hide();
@@ -413,6 +549,7 @@ function appMenu() {
         { label: 'Open Panel', type: 'radio', checked: afterCapture() === 'panel', click: () => setPref('afterCapture', 'panel') },
       ],
     },
+    { label: 'Show Captures', click: showCaptures },
     { type: 'separator' },
     ...(DEMO ? [] : [{ label: 'Show Tour', click: () => { show(); win.webContents.send('act', 'tour'); } }]),
     { label: 'Open Are.na in Browser', click: () => shell.openExternal('https://www.are.na/') },
@@ -537,6 +674,7 @@ ipcMain.handle('pick', async () => {
 });
 
 ipcMain.handle('screenshot', async (_e, mode) => {
+  if (!(await screenReady())) return null;
   suppressBlur = true;
   win.hide();
   const dataURL = await grab(mode, 'button');
@@ -637,7 +775,13 @@ ipcMain.on('region:stop', stopRecording);
 ipcMain.on('region:esc', () => escRecording(() => picker?.close()));
 ipcMain.on('region:discard', () => { if (recording) { recording.discard = true; stopRecording(); } });   // the bar's ×
 
+// Where every capture is kept, by day (captures.js). A recording is made in RECORDINGS and moved there once it's finished.
+const CAPTURES = () => path.join(app.getPath('appData'), DEMO ? 'arenaOS Demo' : 'arenaOS');
 const RECORDINGS = path.join(os.tmpdir(), 'arena-recordings');
+function showCaptures() {   // in Finder, a folder for each day; empty until the first capture
+  fs.mkdirSync(CAPTURES(), { recursive: true, mode: 0o700 });
+  shell.openPath(CAPTURES());
+}
 
 // Pick what to record and record it until Stop. Resolves with the finished .mov, or null if cancelled or discarded.
 async function recordRegion(via) {
@@ -685,13 +829,13 @@ async function recordRegion(via) {
   tray.setTitle('');
   if (discard) { fs.rmSync(file, { force: true }); return null; }
   if (left) { shell.trashItem(file).catch(() => {}); return null; }   // Esc drops it, but it's easy to hit by mistake: the Trash still has it
-  try { if (fs.statSync(file).size > 0) { stats.captureFinished('recording'); return file; } } catch {}   // Stop (SIGINT) means the file is already finished
+  try { if (fs.statSync(file).size > 0) { stats.captureFinished('recording'); return captures.keep(CAPTURES(), file, recordingName('.mov')); } } catch {}   // Stop (SIGINT) means the file is already finished
   return null;
 }
 
 // Record from the panel: the result lands in its Desktop view (GIF by default; the video if that fails).
 ipcMain.handle('record', async (_e, via) => {
-  if (alreadyRecording()) return null;
+  if (alreadyRecording() || !(await screenReady())) return null;
   suppressBlur = true;
   win.hide();
   const mov = await recordRegion(via);
@@ -700,7 +844,7 @@ ipcMain.handle('record', async (_e, via) => {
   show({ keep: true });
   if (!mov) return null;
   win.webContents.send('record-saving', true);
-  const out = (await toGif(mov, RECORDINGS)) || mov;
+  const out = (await toGif(mov, path.dirname(mov))) || mov;   // the GIF goes next to its video
   win.webContents.send('record-saving', false);
   return out;
 });
@@ -710,9 +854,10 @@ ipcMain.handle('record', async (_e, via) => {
 async function recordThenOpen(via = 'menu') {
   if (alreadyRecording()) return;
   if (win.isVisible() || afterCapture() !== 'preview') return panelAct('record', via);
+  if (!(await screenReady())) return;
   const mov = await recordRegion(via);
   if (!mov) return;
-  const gif = await toGif(mov, RECORDINGS);
+  const gif = await toGif(mov, path.dirname(mov));
   if (gif) showPeek({ path: gif }); else show({ paths: [mov], via });
 }
 

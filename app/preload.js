@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('arena', {
   resizeBy: (dy) => ipcRenderer.send('resize-by', dy),
   glide: (h) => ipcRenderer.send('glide', h),
   intro: (step) => ipcRenderer.send('intro', step),
+  screenOn: () => ipcRenderer.send('screen:on'),
+  onScreenAsk: (cb) => ipcRenderer.on('screen:ask', () => cb()),
   tour: (how, step) => ipcRenderer.send('tour', how, step),
   compact: (h) => ipcRenderer.send('compact', h),
   done: (info) => ipcRenderer.invoke('done', info),

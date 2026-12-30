@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Screen Recording</title>
+<style>
+  /* Stays by the System Settings window while its Screen Recording list is open: the app's icon, to drag into
+     that list (main.js, "screen recording permission"). Any part of the card can be dragged.
+     No close button: it goes once arenaOS is allowed, or when System Settings is closed. */
+  :root { color-scheme: dark; --bg: #000; --fg: #fff; --meta: #a6a6a6; --border: #6e6e6e; --edge: rgba(255,255,255,.14); }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg: #fff; --fg: #000; --meta: #6b6b6b; --border: #b0b0b0; --edge: rgba(0,0,0,.12); }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; overflow: hidden; }
+  body { padding: 14px; font: 13px/18px Arial, sans-serif; color: var(--meta); -webkit-font-smoothing: antialiased; user-select: none; }   /* 14px: room for the shadow; ACCESS.pad in main.js */
+  .card { position: relative; height: 92px; padding: 0 24px 0 12px; display: flex; align-items: center; gap: 16px; background: var(--bg); border-radius: 10px;
+          box-shadow: 0 0 0 .5px var(--edge), 0 8px 24px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.3); cursor: grab; }
+  .card:active { cursor: grabbing; }
+  .icon { flex: none; width: 68px; height: 68px; border: 1px dashed var(--border); display: grid; place-items: center; }
+  .icon img { width: 52px; height: 52px; pointer-events: none; animation: lift 1.8s ease-in-out infinite; }
+  @keyframes lift { 0%, 55%, 100% { transform: none; } 25% { transform: translateY(-5px); } }
+  @media (prefers-reduced-motion: reduce) { .icon img { animation: none; } }
+  b { display: block; white-space: nowrap; font-size: 15px; line-height: 20px; color: var(--fg); margin-bottom: 3px; }
+  .up { flex: none; margin-left: auto; color: var(--fg); } .done .up { display: none; }
+  .done .icon img { animation: none; } .done { cursor: default; }
+</style>
+</head>
+<body>
+<div class="card" id="card" draggable="true">
+  <div class="icon"><img src="assets/icon.png" alt=""></div>
+  <div aria-live="polite"><b id="head">arenaOS</b><span id="sub">Drag arenaOS into the list above</span></div>
+  <svg class="up" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $('card').addEventListener('dragstart', (e) => { e.preventDefault(); window.access.drag(); });   // the real file, from main.js
+  const STEPS = { last: ['One last step', 'Click Allow when macOS asks'], done: ['arenaOS can see your screen', 'Take a screenshot with ⌘⇧6'] };
+  window.access.onStep((step) => {   // it's in the list
+    $('card').classList.add('done'); $('card').draggable = false;
+    [$('head').textContent, $('sub').textContent] = STEPS[step];
+  });
+</script>
+</body>
+</html>

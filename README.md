@@ -35,6 +35,8 @@ The app counts how it's used, anonymously, through [Aptabase](https://aptabase.c
 
 Each count carries the app and macOS versions and a random session number. Never what you connected, your channels or your Are.na account. To switch it off, open the ⋯ menu and untick **Share Anonymous Usage**.
 
+Every screenshot and recording you take is also kept on your Mac, in a folder for each day, in `~/Library/Application Support/arenaOS`. They stay there until you delete them, even if you delete the app.
+
 ## Run it
 
 ```sh
