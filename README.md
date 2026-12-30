@@ -16,7 +16,7 @@ Easiest is to paste this into Terminal. It downloads the app, puts it in Applica
 curl -fsSL https://raw.githubusercontent.com/CamlCorp/arenaOS/main/install.sh | sh
 ```
 
-If you download it in a browser instead, open the disk image and drag arenaOS into Applications. It isn't notarized yet, so macOS blocks it the first time: try to open it, then go to System Settings › Privacy & Security and click **Open Anyway**.
+If you download it in a browser instead, open the disk image and drag arenaOS into Applications. It's signed and notarized by Apple, so it opens like any other app.
 
 ## Shortcuts
 

@@ -7,7 +7,7 @@ from mac_alias import Alias
 
 vol = sys.argv[1]
 here = os.path.dirname(os.path.abspath(__file__))
-WIDTH, HEIGHT, TITLE_BAR = 660, 486, 32
+WIDTH, HEIGHT, TITLE_BAR = 660, 427, 32
 picture = Alias.for_file(os.path.join(vol, '.background', 'background.tiff'))
 picture.volume.posix_path = '/Volumes/arenaOS'   # wherever this one happens to be mounted
 store = os.path.join(vol, '.DS_Store')

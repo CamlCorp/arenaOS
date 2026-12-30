@@ -1,6 +1,9 @@
 // Builds the downloads: dist/arenaOS-arm64.dmg and dist/arenaOS-x64.dmg. Run: npm run dist [arm64|x64]
 // Starts from a clean Electron (cached after the first time), drops what the app never uses, adds only the
-// files it runs, and signs it ad hoc. It isn't notarized (that needs an Apple Developer ID); see install.sh.
+// files it runs, signs it with the Developer ID certificate in this Mac's keychain and has Apple notarize it, so it
+// opens without a warning. The notarization login is kept in the keychain too, saved once with:
+//   xcrun notarytool store-credentials arenaos --team-id <team> --apple-id <email>
+// On a Mac without the certificate it signs ad hoc: fine for trying out, but macOS blocks that copy once downloaded.
 const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -25,7 +28,45 @@ const PLIST = {
 const UNUSED = ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSAudioCaptureUsageDescription',
   'NSBluetoothAlwaysUsageDescription', 'NSBluetoothPeripheralUsageDescription', 'ElectronAsarIntegrity'];
 
-async function build(arch) {
+const PROFILE = 'arenaos';
+const ENTITLEMENTS = path.join(__dirname, 'entitlements.plist');   // what the hardened runtime must allow: JavaScript's JIT, and asking Finder and browsers
+
+async function certificate() {
+  const { stdout } = await run('security', ['find-identity', '-v', '-p', 'codesigning']);
+  return stdout.match(/([0-9A-F]{40}) "Developer ID Application:/)?.[1];
+}
+
+// signs everything inside the app before what holds it, as Apple asks (--deep would miss some of it)
+async function sign(app, id) {
+  if (!id) return run('codesign', ['--force', '--deep', '--sign', '-', app]);
+  const code = (f, extra = []) => run('codesign', ['--force', '--options', 'runtime', '--timestamp', '--sign', id, ...extra, f]);
+  const dir = path.join(app, 'Contents', 'Frameworks');
+  const all = fs.readdirSync(dir).map((f) => path.join(dir, f));
+  for (const fw of all.filter((f) => f.endsWith('.framework'))) {
+    const { stdout } = await run('find', [path.join(fw, 'Versions', 'A'), '-type', 'f', '(', '-name', '*.dylib', '-o', '-perm', '+111', ')']);
+    const own = path.join(fw, 'Versions', 'A', path.basename(fw, '.framework'));   // signed with the framework itself
+    for (const f of stdout.split('\n')) if (f && f !== own && (await run('file', ['-b', f])).stdout.includes('Mach-O')) await code(f);
+    await code(fw);
+  }
+  for (const helper of all.filter((f) => f.endsWith('.app'))) await code(helper, ['--entitlements', ENTITLEMENTS]);
+  await code(app, ['--entitlements', ENTITLEMENTS]);
+}
+
+// sends the disk image to Apple, waits for its answer, and attaches it so the app opens offline too
+async function notarize(dmg, id) {
+  await run('codesign', ['--force', '--timestamp', '--sign', id, dmg]);
+  console.log(`${path.basename(dmg)}: waiting for Apple…`);
+  const login = ['--keychain-profile', PROFILE];
+  const sent = await run('xcrun', ['notarytool', 'submit', dmg, ...login, '--wait', '--output-format', 'json']);
+  const { id: job, status } = JSON.parse(sent.stdout);
+  if (status !== 'Accepted') {
+    const log = await run('xcrun', ['notarytool', 'log', job, ...login]).catch((e) => e);
+    throw new Error(`Apple didn't accept ${path.basename(dmg)} (${status}):\n${log.stdout || log.message}`);
+  }
+  await run('xcrun', ['stapler', 'staple', dmg]);
+}
+
+async function build(arch, id) {
   const { downloadArtifact } = await import('@electron/get');
   const zip = await downloadArtifact({ version: require('electron/package.json').version, artifactName: 'electron',
     platform: 'darwin', arch, checksums: require('electron/checksums.json') });
@@ -56,7 +97,7 @@ async function build(arch) {
     await run('plutil', ['-convert', 'xml1', plist]);
 
     await run('xattr', ['-cr', app]);
-    await run('codesign', ['--force', '--deep', '--sign', '-', app]);
+    await sign(app, id);
     await run('codesign', ['--verify', '--deep', '--strict', app]);
     fs.symlinkSync('/Applications', path.join(image, 'Applications'));
     // the window it opens: background, size and icon places (installer/)
@@ -66,9 +107,13 @@ async function build(arch) {
     fs.mkdirSync(OUT, { recursive: true });
     const dmg = path.join(OUT, `${NAME}-${arch}.dmg`);
     await run('hdiutil', ['create', '-ov', '-srcfolder', image, '-volname', NAME, '-fs', 'HFS+', '-format', 'ULMO', dmg]);
+    if (id) await notarize(dmg, id);
     console.log(`${path.relative(__dirname, dmg)}  ${(fs.statSync(dmg).size / 1e6).toFixed(0)} MB`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 const arches = process.argv.slice(2);
-Promise.all((arches.length ? arches : ['arm64', 'x64']).map(build)).catch((e) => { console.error(e); process.exit(1); });
+certificate().then((id) => {
+  if (!id) console.warn('No Developer ID certificate here: signing ad hoc. Not for publishing.');
+  return Promise.all((arches.length ? arches : ['arm64', 'x64']).map((arch) => build(arch, id)));
+}).catch((e) => { console.error(e); process.exit(1); });

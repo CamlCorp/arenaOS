@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const W = 660, H = 486;
+const W = 660, H = 427;
 app.dock?.hide();
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'arena-installer-')));
 app.whenReady().then(async () => {

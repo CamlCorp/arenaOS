@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs arenaOS into /Applications and opens it:
 #   curl -fsSL https://raw.githubusercontent.com/CamlCorp/arenaOS/main/install.sh | sh
-# The app isn't notarized, so macOS blocks a copy downloaded in a browser. It doesn't check one fetched with curl.
+# The app is signed and notarized, so a copy downloaded in a browser opens too; this only saves the dragging.
 set -eu
 APP=arenaOS
 case "$(uname -m)" in arm64) ARCH=arm64 ;; *) ARCH=x64 ;; esac

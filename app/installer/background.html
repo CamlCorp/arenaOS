@@ -1,8 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
 <!--
-  The picture behind the icons in the installer window (Paper: "3 · Connect it · Dark · Blocked, combined"),
-  660×486, everything below the title bar: the design is the top 422, and the
+  The picture behind the icons in the installer window (Paper: "3 · Connect it · Dark · Blocked, combined",
+  without its last row, which said how to open the app before it was notarized), 660×427, everything below the title bar: the design is the top 363, and the
   last 64 are spare, for people whose Finder shows its tab bar and path bar (they take that much from the window). Every gap you see is 24px, measured from the letters.
   Finder draws the icons on top, where layout.py puts them. It also draws their names, but always in
   black over a picture, even in dark mode, so they don't show here; the names you see are these ones,
@@ -11,7 +11,7 @@
 -->
 <style>
   * { margin: 0; box-sizing: border-box; }
-  body { width: 660px; height: 486px; background: #000; overflow: hidden; position: relative; -webkit-font-smoothing: antialiased;
+  body { width: 660px; height: 427px; background: #000; overflow: hidden; position: relative; -webkit-font-smoothing: antialiased;
          color: #8a8a8a; font: bold 14px/18px Arial, sans-serif; }
   b { color: #e6e6e6; }
   h1 { position: absolute; left: 24px; top: 18px; font: bold 28px/34px Arial, sans-serif; letter-spacing: -.01em; white-space: nowrap; }
@@ -19,13 +19,9 @@
   .arrow { position: absolute; left: 265px; top: 196px; }
   .name { position: absolute; top: 260px; width: 150px; margin-left: -75px; text-align: center; color: #e6e6e6;
           font: 13px/17px "SF Pro Text", system-ui, sans-serif; }
-  /* the app isn't notarized, so macOS blocks its first opening */
-  .blocked { position: absolute; left: 24px; right: 24px; top: 363px; padding-top: 20px; border-top: 1px solid #3a3a3a;
-             display: flex; justify-content: space-between; }
 </style>
 <h1>Your Mac / <b>Applications</b></h1>
 <div class="box"></div>
 <svg class="arrow" width="40" height="15" fill="none" stroke="#6e6e6e"><path d="M39 7.5H0" stroke-dasharray="3 2.14"/><path d="M33 1.5l6 6-6 6"/></svg>
 <div class="name" style="left:159px">arenaOS</div>
 <div class="name" style="left:501px">Applications</div>
-<div class="blocked"><b>Blocked the first time?</b><p>System Settings / Privacy &amp; Security / <b>Open Anyway</b></p></div>
