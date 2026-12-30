@@ -23,7 +23,7 @@ const ANALYTICS = `<script>
 let page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const swap = (a, b) => { if (page.split(a).length !== 2) throw new Error('expected once in index.html: ' + a); page = page.replace(a, () => b); };
 // it's also served without the last slash, so its files are looked up from here
-swap('<meta charset="utf-8">', `<meta charset="utf-8">\n<base href="${URL_}">\n<link rel="canonical" href="https://c-a-m-e-l.org${URL_.slice(0, -1)}">`);
+swap('<meta charset="utf-8">', `<meta charset="utf-8">\n<base href="${URL_}">\n<link rel="canonical" href="https://www.c-a-m-e-l.org${URL_.slice(0, -1)}">`);
 // the builds in app/dist aren't there
 const local = page.match(/<script>\n  \/\/ on this Mac, the downloads are the latest build here[\s\S]*?<\/script>\n/);
 if (!local) throw new Error('the local downloads script has changed'); swap(local[0], ANALYTICS);
