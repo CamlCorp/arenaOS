@@ -312,6 +312,8 @@
   .dz svg { width: 22px; height: 22px; }
   .dz:hover { background: var(--control-hover); color: var(--fg); }
   .dz:active { background: var(--control); }
+  #dropzone.look, .look .dz:not(:disabled) { cursor: default; }   /* point, don't click: the tour, and an update's news */
+  .look .dz:active { background: var(--control-hover); }
   /* first run: one tool lit at a time, with arrows to the next and Skip */
   .dz.lit { color: var(--fg); }
   /* the tour's highlight: one square that slides to the tool being shown (--lit: which one, from setDzLabel) */
@@ -330,6 +332,47 @@
   .tour > div button:disabled { opacity: .3; }
   .tour svg { width: 16px; height: 16px; }
   body.dragging .tour { opacity: .35; }
+  /* an update is ready: a dot on ⋯, and the box says so, with the log of changes one swipe (or arrow) to the right.
+     --at is where it is between the two, 0 to 1; Later, Restart and the arrows stay put while the rest slides. */
+  .more { position: relative; }
+  .more .dot { position: absolute; left: 17px; top: 2px; width: 10px; height: 10px; border: 2px solid var(--bg); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #4fc148; flex: none; }
+  html.glass .more .dot { border: 0; width: 7px; height: 7px; left: 20px; top: 1px; }
+  .update { position: absolute; inset: 0; overflow: hidden; pointer-events: none; text-align: left; }
+  .update button { pointer-events: auto; }
+  .dropzone.updating { overflow: clip; }
+  .update .linkbtn { position: absolute; top: 12px; right: 10px; padding: 3px; line-height: 16px; background: var(--bg); }   /* the log's title slides under it */
+  .update .upnote, .update .uplog, .updating .dz-actions { transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .updating.swiping :is(.upnote, .uplog, .dz-actions) { transition: none; }
+  .updating :is(.upnote, .dz-actions) { transform: translateX(calc(var(--at, 0) * -100cqw)); }
+  .update .uplog { position: absolute; inset: 0; transform: translateX(calc((1 - var(--at, 0)) * 100cqw)); }
+  .update .upnote { position: absolute; top: 62px; left: 16px; right: 16px; text-align: center; font-size: 13px; line-height: 18px; }
+  .update b { display: block; font-size: 18px; line-height: 22px; font-weight: normal; color: var(--fg); }
+  .update .upnote b { margin-bottom: 6px; }
+  .update .uplog > b { position: absolute; left: 15px; top: 12px; }
+  .update ul { position: absolute; left: 15px; right: 0; top: 50px; height: 166px; padding: 0 15px 34px 0; overflow-y: auto; overscroll-behavior: contain; list-style: none;
+    font-size: 13px; line-height: 18px; pointer-events: auto; -webkit-mask-image: linear-gradient(#000 126px, transparent); }
+  .update ul::-webkit-scrollbar { width: 0; }
+  .update li { display: flex; gap: 10px; } .update li + li { margin-top: 14px; }
+  .update li > div { width: 50px; flex: none; font-size: 12px; }
+  .update li strong { display: block; font-size: 13px; color: var(--text); }
+  .update li i { display: flex; align-items: center; gap: 5px; font-style: normal; }
+  .update li.new p { color: var(--text); } .update li.new strong { color: var(--fg); }
+  .update .restart { position: absolute; top: 228px; left: 50%; width: 168px; height: 34px; margin-left: -84px; border-radius: 3px; background: var(--control); color: var(--fg);
+    display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: bold; white-space: nowrap; }
+  .update .restart:hover { background: var(--control-hover); }
+  .update .steps { position: absolute; left: 0; right: 0; top: 288px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; }
+  .update .steps span { width: 40px; text-align: center; }
+  .update .steps button { width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; color: var(--text); }
+  .update .steps button:hover:not(:disabled) { background: var(--control-hover); color: var(--fg); }
+  .update .steps button:disabled { opacity: .3; }
+  .update .steps svg { width: 16px; height: 16px; }
+  /* pointing at a tool: its name and what it does take the place of the news, clear of the button */
+  .updating .dz-label b { top: 73px; } .updating .dz-label span { top: 99px; font-size: 13px; }
+  .updating .dz-label.show ~ .update .upnote { opacity: 0; }
+  .updating:has(.composer.open) .update { visibility: hidden; }   /* typing something to add */
+  body.dragging .update { opacity: .35; }
+  @media (prefers-reduced-motion: reduce) { .update .upnote, .update .uplog, .updating .dz-actions { transition: none; } }
   body.dragging .dropzone { border-color: var(--fg); background: var(--row); }
   body.dragging .dz-actions { opacity: .35; }
   /* collage: the same square as the drop area; items split it 1 → full, 2 → halves,
@@ -614,6 +657,7 @@
     </button>
     <button class="hbtn more" id="more">
       <svg width="14" height="4" viewBox="0 0 14 4" fill="currentColor"><circle cx="2" cy="2" r="1.3"/><circle cx="7" cy="2" r="1.3"/><circle cx="12" cy="2" r="1.3"/></svg>
+      <span class="dot" id="updot" hidden></span>
     </button>
     <button class="hbtn" id="close">
       <svg class="icon" width="14" height="14" viewBox="0 0 14 14"><path d="M2 2l10 10M12 2 2 12"/></svg>
@@ -687,6 +731,13 @@
       <div class="tour" id="tour" hidden>
         <button class="linkbtn" id="tourskip">Skip</button>
         <div><button id="tourback" aria-label="Previous tool"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span id="tourn"></span><button id="tournext" aria-label="Next tool"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+      </div>
+      <div class="update" id="update" hidden>
+        <div class="upnote"><b id="upname"></b>Restart to update</div>
+        <div class="uplog" id="uplog"><b>What’s new</b><ul id="uplist"></ul></div>
+        <button class="linkbtn" id="uplater">Later</button>
+        <button class="restart" id="uprestart"><span class="dot"></span>Restart to update</button>
+        <div class="steps"><button id="upback" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><span id="upn"></span><button id="upnext" aria-label="What’s new"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
       </div>
       <div class="composer reveal" id="dzwrap"><textarea class="tcomp" id="dztext" rows="1" placeholder="Paste text" spellcheck="false"></textarea><button class="tsend" tabindex="-1" aria-label="Add text"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
     </div>
@@ -802,6 +853,7 @@ const badgeFor = (name = '', type = '') => {
 // each thing carries how it got here (via), for the usage counts: stats.js
 const by = (via, items) => items.map((it) => it && { ...it, via });
 function addMedia(items, from) {
+  startOver();   // it may have taken a moment to read, and Done came up meanwhile
   const added = items.filter(Boolean);
   state.media.push(...added);
   setView('media');
@@ -992,15 +1044,16 @@ $('grid').addEventListener('click', (e) => {
   if (e.target.closest('#madd')) pickFiles();
 });
 $('dropzone').onclick = (e) => {
-  if (e.target.closest('.composer, .tour')) return;
+  if (e.target.closest('.composer, .tour, .update')) return;
+  if (tour >= 0 || updating()) return;   // the tour and the update's news: the tools are only there to point at
   const b = e.target.closest('.dz');
-  if (b) endTour();   // they're using a tool: they've got it
   if (!b) return pickFiles();          // clicking the empty area still opens the picker
   ({ region: () => $('mm-region').click(), window: () => $('mm-window').click(), record: () => record(),
      paste: () => setComposer('dz'), pick: () => pickFiles() })[b.dataset.act]();
 };
 // from the ⋯ / Dock menu: run one of the Desktop tools in the panel
 window.arena.onAct?.((act, via) => {
+  if (act !== 'tour' && act !== 'reveal') startOver();
   if (inScreen()) showView('connect');
   if (act === 'tour') return startTour();
   if (act === 'reveal') return reveal();   // the first capture went to a corner card instead
@@ -1022,6 +1075,7 @@ function setItems(items, mode) {
   renderSource();
 }
 function addItems(items) {
+  startOver();
   reveal();
   // dropping/pasting replaces the auto-detected page; further drops accumulate
   const base = state.mode === 'link' && state.items.length === 1 && state.items[0].auto ? [] : state.items;
@@ -1191,6 +1245,7 @@ window.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.
 window.addEventListener('drop', async (e) => {
   e.preventDefault(); depth = 0; document.body.classList.remove('dragging');
   if (inSignin()) return;
+  startOver();   // not awaited: what was dropped can only be read right now
   if (inScreen()) showView('connect');
   const dt = e.dataTransfer, at = { x: e.clientX, y: e.clientY };
   if (dt.files.length) return addMedia(by('drag', await Promise.all([...dt.files].map(fileItem))), at);
@@ -1207,6 +1262,7 @@ window.addEventListener('drop', async (e) => {
 
 window.addEventListener('paste', async (e) => {
   if (e.defaultPrevented || inSignin() || inScreen()) return;
+  startOver();
   const files = [...e.clipboardData.files];
   if (files.length) { e.preventDefault(); return addMedia(by('paste', await Promise.all(files.map(fileItem)))); }
   const text = e.clipboardData.getData('text/plain');
@@ -1347,26 +1403,27 @@ $('q').addEventListener('keydown', (e) => {
 
 function updateCTA() {
   const n = state.selected.size;
-  const m = state.view === 'media' ? state.media : [];
-  const imgs = m.filter((i) => i.kind === 'image').length, files = m.length - imgs;
-  const what = !m.length ? '' : files ? `${m.length} item${m.length > 1 ? 's' : ''} ` : `${imgs} image${imgs > 1 ? 's' : ''} `;
-  if (!state.busy) $('cta').textContent = `Connect ${what}to ${n} channel${n === 1 ? '' : 's'}`;
+  if (!state.busy) $('cta').textContent = `Connect to ${n} channel${n === 1 ? '' : 's'}`;
   $('cta').disabled = state.busy || !n || !activeItems().length;
 }
 
 function flashCTA(text) {
   state.busy = true; $('cta').disabled = true; $('cta').textContent = text;
-  setTimeout(() => { state.busy = false; updateCTA(); }, 2600);
+  const mine = visit;
+  setTimeout(() => { if (visit === mine) state.busy = false; updateCTA(); }, 2600);
 }
 
+let visit = 0;   // goes up each time the panel closes, so a slow upload can tell you've left
 async function connect() {
   if ($('cta').disabled) return;
+  const mine = visit;
   state.busy = true; updateCTA();
-  const src = activeItems();
+  const src = [...activeItems()], had = new Set([...state.items, ...state.media]);
   const media = state.view === 'media';
   $('cta').textContent = src.some((i) => i.path || i.dataURL) ? 'Uploading…' : 'Connecting…';
   const title = (media ? $('mtitle') : $('title')).value.trim();
   const description = (media ? $('mdesc') : $('desc')).value.trim();
+  const typed = ['title', 'desc', 'mtitle', 'mdesc'].map((id) => [id, $(id).value]);
   const items = src.map(({ preview, auto, badge, ...it }) => ({
     ...it, title: src.length === 1 ? (title || it.title || '') : (it.title || ''), description,
   }));
@@ -1375,7 +1432,7 @@ async function connect() {
   try {
     res = await window.arena.save(items, slugs);
   } catch (e) {
-    state.busy = false;
+    if (visit === mine) state.busy = false;
     return flashCTA(`Couldn’t connect — ${cleanErr(e)}`);
   }
   res = res || {};
@@ -1387,8 +1444,18 @@ async function connect() {
   const what = items.length > 1 ? `${items.length} blocks`
     : items[0]?.title || (first.url ? host(first.url) : '') || (first.text || '').slice(0, 80) || first.name || '';
   const where = names.length === 1 ? names[0] : `${slugs.length} channels`;
-  const style = await window.arena.done({ line1: `Connected to ${where}`, line2: what, thumb, open: res.open || null });
-  if (style !== 'notch') showDone(res);
+  // added while it was uploading: that stays, ready to connect next, so no Done over it
+  const later = (list) => list.filter((i) => !had.has(i) && !i.auto);
+  const more = () => visit === mine && (later(state.items).length || later(state.media).length || state.recSaving);
+  const style = await window.arena.done({ line1: `Connected to ${where}`, line2: what, thumb, open: res.open || null, left: visit !== mine || !!more() });
+  if (visit !== mine) return;   // closed meanwhile: don't greet the next thing you add with it
+  if (more()) {
+    state.items = later(state.items); state.media = later(state.media);
+    if (!state.items.length) state.mode = 'link';
+    for (const [id, was] of typed) if ($(id).value === was) $(id).value = '';   // those were for what just went
+    setView(state.view);
+    flashCTA(`Connected to ${where}`);
+  } else if (style !== 'notch') showDone(res);
 }
 
 // ---------- done: Open block / Close, auto-closing after a short countdown ----------
@@ -1401,8 +1468,11 @@ function showDone(res) {
   const n = res.blocks || 1;
   $('openblock').querySelector('span').textContent = n > 1 ? 'Open blocks' : 'Open block';
   $('openblock').hidden = !doneOpen;
+  leaving = false;
   showView('done');
-  requestAnimationFrame(() => {
+  const mine = visit;
+  requestAnimationFrame(() => {   // waits while the panel is hidden, so it could run the next time it opens
+    if (visit !== mine || !inDone()) return;
     window.arena.compact(Math.ceil(parseFloat(getComputedStyle(document.body).paddingTop) + document.querySelector('header').offsetHeight + $('done').offsetHeight));
     const bar = $('doneclose');
     bar.classList.remove('run'); void bar.offsetWidth;
@@ -1415,6 +1485,13 @@ function leaveDone() {
   clearTimeout(doneTimer);
   $('doneclose').classList.remove('run');
 }
+// something to add while Done is up: a fresh panel for it
+let leaving = false;   // already on its way: a second add mustn't clear the first
+const startOver = async () => {
+  if (!inDone()) return;
+  if (!leaving) { leaving = true; ready = reset(); }
+  await ready;
+};
 function openDone() {
   if (!doneOpen) return;
   if (doneOpen.url) window.arena.openURL(doneOpen.url);
@@ -1485,9 +1562,10 @@ window.arena.onAuthChanged(async (p) => {
 // ---------- lifecycle ----------
 
 async function reset() {
+  leaveDone();
   state.items = []; state.media = []; state.mode = 'link'; state.tab = null; state.selected.clear();
   $('mdesc').value = ''; $('mtitle').value = ''; toggleEdit(false, 'media');
-  setComposer('dz', false); setComposer('bar', false);
+  setComposer('dz', false); setComposer('bar', false); goUpdate(0);
   state.query = ''; state.hl = -1; state.busy = false;
   $('q').value = ''; $('title').value = ''; $('desc').value = '';
   toggleEdit(false, 'link');
@@ -1526,6 +1604,7 @@ function goTour(i) {
   $('tour').hidden = tour < 0;
   $('tourn').textContent = `${tour + 1} of ${TOUR.length}`;
   $('tourback').disabled = tour === 0;
+  drawUpdate();
   hideTip();
 }
 function endTour(how = 'used') { if (tour >= 0) { window.arena.tour(how, TOUR[tour]); goTour(-1); window.arena.intro('small'); } }
@@ -1533,6 +1612,63 @@ $('tourskip').onclick = () => reveal('skipped');
 const nextTool = () => (tour + 1 < TOUR.length ? goTour(tour + 1) : reveal('finished'));
 $('tournext').onclick = nextTool;
 $('tourback').onclick = () => goTour(tour - 1);
+
+// An update is ready to restart into (main.js, updates.js). The empty box says so until it's restarted or put off with
+// Later; the dot on ⋯ stays either way. The tour goes first.
+let update = null, upPage = 0;   // 0: the news, over the tools · 1: the log
+const updating = () => !!update && !update.later && tour < 0;
+function drawUpdate() {
+  const on = updating();
+  $('updot').hidden = !update;
+  $('update').hidden = !on;
+  $('dropzone').classList.toggle('updating', on);
+  $('dropzone').classList.toggle('look', on || tour >= 0);
+  goUpdate(on ? upPage : 0);
+}
+function goUpdate(page) {
+  upPage = page;
+  $('dropzone').classList.remove('swiping');
+  $('dropzone').style.setProperty('--at', page);
+  $('upn').textContent = `${page + 1} of 2`;
+  $('upback').disabled = page === 0; $('upnext').disabled = page === 1;
+  document.querySelector('.dz-actions').inert = page === 1; $('uplog').inert = page === 0;   // out of sight: not for Tab either
+}
+function setUpdate(u) {
+  update = u;
+  if (u) {
+    $('upname').textContent = `${u.version} is ready`;
+    $('uplist').replaceChildren(...u.changes.map((c) => {
+      const li = document.createElement('li'), isNew = c.version === u.version;
+      li.className = isNew ? 'new' : '';
+      li.innerHTML = `<div><strong></strong><i>${isNew ? '<span class="dot"></span>New' : ''}</i></div><p></p>`;
+      li.querySelector('strong').textContent = c.version;
+      if (!isNew) li.querySelector('i').textContent = c.date || '';
+      li.querySelector('p').textContent = c.text;
+      return li;
+    }));
+  }
+  drawUpdate();
+}
+$('upback').onclick = () => goUpdate(0);
+$('upnext').onclick = () => goUpdate(1);
+$('uprestart').onclick = () => window.arena.restartToUpdate();
+$('uplater').onclick = () => { update.later = true; window.arena.updateLater(); drawUpdate(); };
+// two fingers sideways: it follows them, then settles on whichever page it's nearer. What's left of the
+// push after it turns a page is ignored, until it stops.
+let upAt = 0, upIdle, upSpent = false;
+$('dropzone').addEventListener('wheel', (e) => {
+  if (!updating() || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  clearTimeout(upIdle);
+  upIdle = setTimeout(() => { if (!upSpent) goUpdate(upPage); upSpent = false; upAt = upPage; }, 120);
+  if (upSpent) return;
+  if (!$('dropzone').classList.contains('swiping')) { upAt = upPage; $('dropzone').classList.add('swiping'); }
+  upAt = Math.min(1, Math.max(0, upAt + e.deltaX / $('dropzone').offsetWidth));
+  if (Math.abs(upAt - upPage) > .3) { upSpent = true; return goUpdate(1 - upPage); }
+  $('dropzone').style.setProperty('--at', upAt);
+}, { passive: false });
+window.arena.onUpdate?.(setUpdate);
+window.arena.update?.().then((u) => { if (u) setUpdate(u); });
 
 // During the tour the panel is just the tools (body.small). Finishing it, Skip, or adding the first thing
 // grows it to show the search, channels and Connect button, and it stays that way.
@@ -1564,10 +1700,10 @@ async function reveal(how) {
   $('q').focus({ preventScroll: true });   // it's still below the window's edge: don't scroll to it
 }
 
-// ⋯ → Show Tour: again from the start, still signed in
+// ⋯ → Replay Intro: again from the start, still signed in
 async function startTour() {
   await ready;
-  if (inDone()) { leaveDone(); await (ready = reset()); }
+  await startOver();
   if (state.media.length || state.recSaving || state.items.some((i) => !i.auto)) return flashCTA('Clear the panel first');
   if (editing) toggleEdit(false);
   small = true; document.body.classList.remove('reveal'); document.body.classList.add('small');
@@ -1620,8 +1756,9 @@ if (tour >= 0) goTour(0);
 const ROW = 39 + 10;      // row height + gap
 const LIST_PAD_TOP = 11;
 const MIN_ROWS = 3;
-let baseH = 526;          // panel height before snapping; becomes your height if you resize by hand
-let expectH = null;       // height we last asked for, to tell our resizes from yours
+const FRAMED = document.documentElement.classList.contains('site-demo');   // on the website, which sets the height itself
+let baseH = 526;          // panel height before snapping; on the website, whatever it was last set to
+let expectH = null;       // height we last asked for, to tell our resizes from the website's
 let growing = false;      // the first-run reveal is still under way
 let snapTimer;
 function snapToRows() {
@@ -1630,17 +1767,21 @@ function snapToRows() {
     const list = $('list');
     if (inSignin() || growing || !list.offsetHeight) return;
     const cur = window.innerHeight;
-    if (expectH !== null && Math.abs(cur - expectH) > 1) baseH = cur;   // user resized the panel
+    if (FRAMED && expectH !== null && Math.abs(cur - expectH) > 1) baseH = cur;
+    // in a window that's too short the list is squashed flat and the rest runs off the bottom: count that too
+    const view = $('connect'), foot = view.querySelector('footer');
+    const past = foot.offsetTop + foot.offsetHeight - view.offsetTop - view.offsetHeight, over = past > 2 ? past : 0;   // 1 or 2 is rounding
     // always snap from the base height, so switching views can't make the panel creep
-    const atBase = list.clientHeight + (baseH - cur) - LIST_PAD_TOP;
+    const atBase = list.clientHeight - over + (baseH - cur) - LIST_PAD_TOP;
     const rows = Math.floor(atBase / ROW), slack = atBase - rows * ROW;
     // trim to the last whole row, but always show at least the top three channels
     const target = rows >= MIN_ROWS ? baseH - slack : baseH + (MIN_ROWS * ROW - atBase);
     expectH = target;
-    if (Math.abs(target - cur) >= 1) window.arena.resizeBy(target - cur);
+    if (Math.abs(target - cur) >= 1) window.arena.resizeBy(target - cur, target);
   }, 120);
 }
 new ResizeObserver(snapToRows).observe($('list'));
+if (!FRAMED) window.addEventListener('resize', snapToRows);   // a squashed list doesn't change size, so watch the window too
 
 window.addEventListener('keydown', (e) => {
   // every shortcut is ⌘⇧ + key; match the physical key (e.code), since Shift changes e.key ('1' → '!')
@@ -1659,6 +1800,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Tab' && (e.ctrlKey || !e.target.matches('#title, #desc, #mtitle, #mdesc, .tcomp'))) { e.preventDefault(); nextView(); $('q').focus(); }
   else if (tour >= 0 && !editing && /^Arrow(Left|Right)$/.test(e.key) && !e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.target.value) {
     e.preventDefault(); e.key === 'ArrowRight' ? nextTool() : goTour(Math.max(0, tour - 1));
+  }
+  else if (updating() && !editing && state.view === 'media' && !$('dropzone').hidden && /^Arrow(Left|Right)$/.test(e.key) && !e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.target.value) {
+    e.preventDefault(); goUpdate(e.key === 'ArrowRight' ? 1 : 0);
   }
   else if (k === 'enter') { e.preventDefault(); connect(); }
   else if (k === '1') { e.preventDefault(); setView('link'); useLink(); }
@@ -1682,7 +1826,7 @@ window.arena.onOpened(async (p) => {
   if (p.fresh && !p.keep) {
     document.body.classList.remove('enter'); void document.body.offsetWidth; document.body.classList.add('enter');
     await (ready = reset());
-  }
+  } else if (p.shot || p.paths || p.text) await startOver();
   if (inSignin()) return;
   if (inScreen()) showView('connect');   // back from System Settings, or something to add
   if (p.shot) {
@@ -1702,7 +1846,7 @@ window.arena.onSource(async (tab) => {
   // Only fill from the browser if nothing was dropped/pasted/captured meanwhile.
   if (state.mode === 'link' && !state.items.length && tab) setItems([{ kind: 'link', url: tab.url, title: tab.title, auto: true, via: 'page' }], 'link');
 });
-window.arena.onClosed(() => { state.busy = false; leaveDone(); });
+window.arena.onClosed(() => { visit++; state.busy = false; leaveDone(); });
 window.arena.onCollapse?.(() => document.documentElement.classList.add('shut'));
 
 ready = reset();

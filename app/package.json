@@ -5,6 +5,7 @@
   "scripts": {
     "start": "electron .",
     "demo": "electron . --demo",
+    "update-test": "electron . --update",
     "finder": "sh finder/build.sh",
     "icon": "electron icon.js",
     "brand": "node brand.js",

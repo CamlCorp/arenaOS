@@ -6,7 +6,13 @@ set -eu
 APP=arenaOS
 case "$(uname -m)" in arm64) ARCH=arm64 ;; *) ARCH=x64 ;; esac
 [ "$(sysctl -in sysctl.proc_translated 2>/dev/null)" = 1 ] && ARCH=arm64   # a Terminal running under Rosetta
-URL="${ARENA_DMG_URL:-https://github.com/CamlCorp/arenaOS/releases/latest/download/$APP-$ARCH.dmg}"
+URL="${ARENA_DMG_URL:-}"
+if [ -z "$URL" ]; then   # the file's name has its version in it: the latest release's page says which
+  REPO=https://github.com/CamlCorp/arenaOS/releases
+  TAG="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$REPO/latest")"; TAG="${TAG##*/}"
+  case "$ARCH" in arm64) FILE="$APP-${TAG#v}.dmg" ;; *) FILE="$APP-${TAG#v}-$ARCH.dmg" ;; esac
+  URL="$REPO/download/$TAG/$FILE"
+fi
 DEST="${ARENA_DEST:-/Applications}"
 
 TMP="$(mktemp -d)"

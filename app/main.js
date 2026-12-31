@@ -17,6 +17,7 @@ const arena = require(DEMO ? './demo' : './api');
 const logo = require('./logo');
 const stats = require('./stats');
 const captures = require('./captures');
+const updates = require('./updates');
 
 // The tools work from anywhere, in the order the panel shows them, carrying on from macOS's own ⌘⇧3, 4 and 5.
 // While the app runs these keys are taken from every other app (⌘⇧6 is also macOS's Touch Bar screenshot, on Macs with one).
@@ -52,6 +53,15 @@ function logoIcon() {
   img.setTemplateImage(true);
   return img;
 }
+
+// An update is ready: the same mark with a green dot on its corner. macOS tints template images to suit the menu bar
+// but can't keep a colour in one, so this one is drawn for light or dark and redrawn when that changes.
+const UPDATE_GREEN = [0x4f, 0xc1, 0x48];
+function updateIcon() {
+  const mark = nativeTheme.shouldUseDarkColors ? [255, 255, 255] : [0, 0, 0];
+  return nativeImage.createFromBuffer(logo.dottedPNG(48, 32, 40, mark, UPDATE_GREEN), { scaleFactor: 2 });
+}
+const drawTray = () => tray?.setImage(updates.ready() ? updateIcon() : logoIcon());
 
 // ---------- front browser tab (what the web clipper would see) ----------
 
@@ -164,7 +174,7 @@ function createWindow() {
 }
 
 // Opening the app opens the panel. macOS is still handing focus around then (its "downloaded from the
-// internet" question, the Dock icon arriving), so losing it doesn't count as clicking away until that's settled
+// internet" question, a Dock icon arriving), so losing it doesn't count as clicking away until that's settled
 // and the panel has had it.
 let holding = null;
 function holdOpen(ms) {
@@ -244,8 +254,8 @@ function hide(away) {   // away: you've already clicked on something else, so le
   collapsing = setTimeout(done, 280);
 }
 
-// Hand the keyboard back to the app you were in. Closing our window isn't enough: with a Dock icon we'd stay
-// the active app, with nothing open. Hiding does it; then unhide (quietly), so later cards can show.
+// Hand the keyboard back to the app you were in. Closing our window isn't enough: we'd stay the active
+// app, with nothing open. Hiding does it; then unhide (quietly), so later cards can show.
 function giveBack() {
   if (!app.isActive()) return;
   let done = false;
@@ -528,12 +538,49 @@ function restartDemo() {
 }
 const restartItem = () => (DEMO ? [{ label: 'Restart Demo', click: restartDemo }, { type: 'separator' }] : []);
 
+// ---------- updates (updates.js) ----------
+// Ready: a green dot on the menu bar icon and on ⋯, the news in the panel's empty box, and the menu's first item.
+// Later puts the box away for that version; the dots stay until it's restarted.
+let putOff = null;   // npm run update-test: Later is only for this run
+const updateState = () => { const u = updates.ready(); return u && { ...u, later: (updates.PRETEND ? putOff : pref('updateLater')) === u.version }; };
+function updateReady() {
+  drawTray();
+  if (win && !win.isDestroyed()) win.webContents.send('update', updateState());
+}
+function restartToUpdate() {
+  if (recording || capturing) return;   // not in the middle of one
+  updates.restart();
+}
+ipcMain.handle('update:state', updateState);
+ipcMain.on('update:restart', restartToUpdate);
+ipcMain.on('update:later', () => { const u = updates.ready(); if (!u) return; if (updates.PRETEND) putOff = u.version; else setPref('updateLater', u.version); });
+function updateItem() {
+  const u = updates.ready();
+  if (!u) return [];
+  const icon = nativeImage.createFromBuffer(logo.dotPNG(24, 6, UPDATE_GREEN), { scaleFactor: 2 });
+  return [{ label: `Restart to Update (${u.version})`, icon, click: restartToUpdate }, { type: 'separator' }];
+}
+
+const inDock = () => pref('dock') === true;   // off unless switched on
+function showInDock() {
+  if (process.platform !== 'darwin' || !inDock()) return;
+  app.dock.show().then(() => (inDock() ? app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) : app.dock.hide())).catch(() => {});
+}
+function setInDock(on) {
+  setPref('dock', on);
+  if (on) return showInDock();
+  app.dock.hide();
+  setTimeout(() => { if (!inDock()) app.dock.hide(); }, 1200);   // one within a second of being shown is ignored
+}
+
 const sharing = () => pref('stats') !== false;   // stats.js: counts only, on unless switched off
 
 function appMenu() {
   const signedIn = arena.isSignedIn();
   return Menu.buildFromTemplate([
+    ...updateItem(),
     ...restartItem(),
+    ...(win.isVisible() ? [] : [{ label: 'Open Panel', click: () => open() }, { type: 'separator' }]),
     // the panel's five Desktop tools; the last three open the panel and run there.
     // Their keys are registered once, for everywhere, below; here they're only shown.
     { label: 'Capture Region…', accelerator: GLOBAL_KEYS.region, registerAccelerator: false, click: () => captureThenOpen('region') },
@@ -551,13 +598,14 @@ function appMenu() {
     },
     { label: 'Show Captures', click: showCaptures },
     { type: 'separator' },
-    ...(DEMO ? [] : [{ label: 'Show Tour', click: () => { show(); win.webContents.send('act', 'tour'); } }]),
+    ...(DEMO ? [] : [{ label: 'Replay Intro', click: () => { show(); win.webContents.send('act', 'tour'); } }]),
     { label: 'Open Are.na in Browser', click: () => shell.openExternal('https://www.are.na/') },
     { type: 'separator' },
     {
       label: 'Open at Login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (m) => app.setLoginItemSettings({ openAtLogin: m.checked }),
     },
+    { label: 'Show in Dock', type: 'checkbox', checked: inDock(), click: (m) => setInDock(m.checked) },
     { label: 'Share Anonymous Usage', type: 'checkbox', checked: sharing(), click: (m) => setPref('stats', m.checked) },
     { type: 'separator' },
     { label: 'Quit arenaOS', accelerator: 'Command+Q', click: () => app.quit() },
@@ -945,11 +993,12 @@ ipcMain.on('drag', (_e, phase) => {
     dragging = null;
   }
 });
-ipcMain.on('resize-by', (_e, dy) => {
-  if (!win || !Number.isFinite(dy) || Math.abs(dy) > 400) return;
-  const [w, h] = win.getSize();
-  const [, minH] = win.getMinimumSize();
-  win.setSize(w, Math.max(minH, Math.round(h + dy)));
+// Fit what's in the panel. The height itself, not a difference: asked twice, it still ends up right.
+ipcMain.on('resize-to', (_e, to) => {
+  if (!win || !Number.isFinite(to) || to < 60 || to > 2000) return;
+  compactFrom = null;   // no longer the small Done screen
+  win.setMinimumSize(320, 380);
+  win.setSize(win.getSize()[0], Math.max(380, Math.round(to)));
 });
 // Signed out: back to the panel's default size (it may have grown to fit media)
 function resetPanelSize() {
@@ -986,7 +1035,7 @@ function uncompact() {
   compactFrom = null;
 }
 ipcMain.on('compact', (_e, h) => {
-  if (!win || !Number.isFinite(h) || h < 60 || h > 2000) return;
+  if (!win || !win.isVisible() || !Number.isFinite(h) || h < 60 || h > 2000) return;
   if (compactFrom === null) compactFrom = win.getSize()[1];
   win.setMinimumSize(320, Math.round(h));
   win.setSize(win.getSize()[0], Math.round(h));
@@ -1236,7 +1285,7 @@ ipcMain.on('notch:closed', () => { if (notchWin && !notchWin.isDestroyed()) notc
 // The panel reports a finished connect; returns which confirmation it should show itself.
 ipcMain.handle('done', (_e, info) => {
   if (doneStyle() !== 'notch') return 'panel';
-  hide();
+  if (!info?.left) hide();   // closed already, and maybe open again with something new
   setTimeout(() => showNotch(info || {}), NOTCHED ? 260 : 0);
   return 'notch';
 });
@@ -1254,6 +1303,8 @@ if (!app.requestSingleInstanceLock({ add: launchAdds() })) {
   process.exit(0);
 }
 app.on('second-instance', (_e, _argv, _cwd, data) => app.whenReady().then(() => (data?.add?.length ? addPaths(data.add) : open())));
+// The built app starts without a Dock icon (LSUIElement, dist.js); npm start needs telling.
+if (process.platform === 'darwin' && !inDock()) app.setActivationPolicy('accessory');
 app.whenReady().then(() => {
   // Our own app menu: Electron's default one has Reload (⌘R) and Close Window (⌘W), which would
   // take keys from the panel. Edit keeps copy/paste working.
@@ -1261,10 +1312,10 @@ app.whenReady().then(() => {
     { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, ...restartItem(), { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { role: 'editMenu' },
   ]));
-  // In the Dock with the app icon (assets/icon.png, from `npm run icon`), so you can see it's
-  // running; clicking it opens the panel, right-clicking offers the main actions.
+  // Only in the menu bar, unless Show in Dock is on (inDock). There, clicking the icon opens the panel and
+  // right-clicking offers the main actions. 'activate' is also the app being opened again, from
+  // Applications or Spotlight: the way in when the menu bar is too full to show the icon.
   if (process.platform === 'darwin') {
-    app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png'));
     app.dock.setMenu(Menu.buildFromTemplate([
       { label: 'Capture Region', click: () => captureThenOpen() },
       { label: 'Open Panel', click: () => open() },
@@ -1272,9 +1323,8 @@ app.whenReady().then(() => {
     app.on('activate', () => { if (!win.isVisible()) { open(); holdOpen(1000); } });
     app.on('did-resign-active', () => { if (win && !win.isDestroyed()) hideIfAway(); });
   }
-  // floating 'panel' windows can switch the app to a background-only (no Dock icon) app, so ask
-  // for the Dock icon once every window exists, and again whenever a new card window appears
-  const showInDock = () => { if (process.platform === 'darwin') app.dock.show().then(() => app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png'))).catch(() => {}); };
+  // floating 'panel' windows can take the app out of the Dock, so ask for the icon once every window
+  // exists, and again whenever a new card window appears
   showInDock();
   app.on('browser-window-created', () => setTimeout(showInDock, 50));
   NOTCHED = (pref('surface') || 'menubar') === 'notch';
@@ -1288,6 +1338,8 @@ app.whenReady().then(() => {
   arena.status().then(() => refreshChannelsSoon()).catch(() => {});   // warm the channel list
   if (launchAdds().length) win.webContents.once('did-finish-load', () => setTimeout(() => addPaths(launchAdds()), 300));
   if (NOTCHED) showHotspot(); else createTray();
+  nativeTheme.on('updated', () => { if (updates.ready()) drawTray(); });
+  updates.start(updateReady);
   const globalActs = { region: () => captureThenOpen('region', 'shortcut'), window: () => captureThenOpen('window', 'shortcut'), record: () => recordThenOpen('shortcut'), pick: () => panelAct('pick') };
   for (const [act, key] of Object.entries(GLOBAL_KEYS)) {
     if (!globalShortcut.register(key, globalActs[act])) console.error(`Could not register ${key} — another app owns it.`);

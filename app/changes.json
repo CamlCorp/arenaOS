@@ -1,0 +1,6 @@
+[
+  { "version": "1.0.10", "date": "", "text": "Updates itself: new versions download in the background, with notes on what changed." },
+  { "version": "1.0.9", "date": "Dec 29", "text": "Keeps every screenshot and recording on your Mac, in a folder for each day. Screen Recording is easier to turn on." },
+  { "version": "1.0.8", "date": "Dec 29", "text": "Opening the app opens its panel. Fixed an error when quitting." },
+  { "version": "1.0.7", "date": "Dec 29", "text": "Signed and notarized by Apple, so it opens without a warning." }
+]

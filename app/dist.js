@@ -1,4 +1,4 @@
-// Builds the downloads: dist/arenaOS-arm64.dmg and dist/arenaOS-x64.dmg. Run: npm run dist [arm64|x64]
+// Builds the downloads: dist/arenaOS-<version>.dmg (Apple Silicon) and dist/arenaOS-<version>-x64.dmg (Intel). Run: npm run dist [arm64|x64]
 // Starts from a clean Electron (cached after the first time), drops what the app never uses, adds only the
 // files it runs, signs it with the Developer ID certificate in this Mac's keychain and has Apple notarize it, so it
 // opens without a warning. The notarization login is kept in the keychain too, saved once with:
@@ -13,14 +13,16 @@ const run = promisify(execFile);
 
 const NAME = 'arenaOS';
 const { version, main } = require('./package.json');
+const changes = require('./changes.json');   // what each version changed, newest first: the panel's What's new
 const OUT = path.join(__dirname, 'dist');
-const FILES = [main, 'api.js', 'auth-page.js', 'logo.js', 'stats.js', 'captures.js',
+const FILES = [main, 'api.js', 'auth-page.js', 'logo.js', 'stats.js', 'captures.js', 'updates.js',
   'preload.js', 'notch-preload.js', 'peek-preload.js', 'region-preload.js', 'access-preload.js',
   'panel.html', 'hotspot.html', 'notch.html', 'peek.html', 'recbar.html', 'region.html', 'access.html',
   'assets/icon.png', 'assets/signin-demo.mp4'];
 const PLIST = {
   CFBundleName: NAME, CFBundleDisplayName: NAME, CFBundleExecutable: NAME, CFBundleIdentifier: 'na.are.mac',
   CFBundleShortVersionString: version, CFBundleVersion: version, CFBundleIconFile: 'icon.icns',
+  LSUIElement: true,   // no Dock icon, not even while it opens; Show in Dock adds one (main.js)
   NSAppleEventsUsageDescription: 'Used to get the page open in your browser and the files selected in Finder.',
   CFBundleURLTypes: [{ CFBundleURLName: NAME, CFBundleURLSchemes: ['arenaos'] }],
 };
@@ -66,6 +68,17 @@ async function notarize(dmg, id) {
   await run('xcrun', ['stapler', 'staple', dmg]);
 }
 
+// What copies already out there update themselves from (updates.js): the app as a zip, and a small file that says
+// which version it is. Both go in the GitHub release with the disk images.
+async function feed(app, arch) {
+  const zip = `${NAME}-${version}-${arch}.zip`;
+  fs.rmSync(path.join(OUT, zip), { force: true });
+  await run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, path.join(OUT, zip)]);
+  const updateTo = { version, name: version, notes: changes[0].text, pub_date: new Date().toISOString(),
+    url: `https://github.com/CamlCorp/arenaOS/releases/download/v${version}/${zip}` };
+  fs.writeFileSync(path.join(OUT, `updates-${arch}.json`), JSON.stringify({ currentRelease: version, releases: [{ version, updateTo }], changes }, null, 2));
+}
+
 async function build(arch, id) {
   const { downloadArtifact } = await import('@electron/get');
   const zip = await downloadArtifact({ version: require('electron/package.json').version, artifactName: 'electron',
@@ -105,13 +118,15 @@ async function build(arch, id) {
     fs.copyFileSync(path.join(__dirname, 'installer', 'background.tiff'), path.join(image, '.background', 'background.tiff'));
     fs.copyFileSync(path.join(__dirname, 'installer', 'DS_Store'), path.join(image, '.DS_Store'));
     fs.mkdirSync(OUT, { recursive: true });
-    const dmg = path.join(OUT, `${NAME}-${arch}.dmg`);
+    const dmg = path.join(OUT, `${NAME}-${version}${arch === 'arm64' ? '' : `-${arch}`}.dmg`);
     await run('hdiutil', ['create', '-ov', '-srcfolder', image, '-volname', NAME, '-fs', 'HFS+', '-format', 'ULMO', dmg]);
-    if (id) await notarize(dmg, id);
+    if (id) { await notarize(dmg, id); await run('xcrun', ['stapler', 'staple', app]); }
+    await feed(app, arch);
     console.log(`${path.relative(__dirname, dmg)}  ${(fs.statSync(dmg).size / 1e6).toFixed(0)} MB`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
+if (changes[0].version !== version) { console.error(`changes.json starts at ${changes[0].version}, but this is ${version}: say what changed first.`); process.exit(1); }
 const arches = process.argv.slice(2);
 certificate().then((id) => {
   if (!id) console.warn('No Developer ID certificate here: signing ad hoc. Not for publishing.');

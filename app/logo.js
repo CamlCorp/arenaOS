@@ -112,4 +112,29 @@ function templatePNG(w, h, width) {
   return png(w, h, buf);
 }
 
-module.exports = { VIEWBOX, PATH, svg, polygons, coverage, png, templatePNG };
+// The mark with a dot on its top right corner, and a clear gap around the dot: an update is ready. In real colours, since a
+// template image can only be one; so the menu bar needs a white mark and a black one. Radii are in the mark's own units.
+const DOT = { x: 145, y: 4.8, r: 20.4, gap: 30.7 };
+function dottedPNG(w, h, width, mark, dot) {
+  const cov = coverage(w, h, width), buf = Buffer.alloc(w * h * 4), k = width / VIEWBOX[2];
+  const cx = (w - width) / 2 + DOT.x * k, cy = (h - VIEWBOX[3] * k) / 2 + DOT.y * k;
+  const inside = (r, d) => Math.min(1, Math.max(0, r * k - d + 0.5));
+  cov.forEach((a, i) => {
+    const d = Math.hypot((i % w) + 0.5 - cx, Math.floor(i / w) + 0.5 - cy);
+    const on = inside(DOT.r, d), rest = a * (1 - inside(DOT.gap, d));
+    buf.set([...(on > 0 ? dot : mark), Math.round(Math.max(on, rest) * 255)], i * 4);
+  });
+  return png(w, h, buf);
+}
+
+// just the dot, for the menu's update item
+function dotPNG(size, r, dot) {
+  const buf = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const d = Math.hypot((i % size) + 0.5 - size / 2, Math.floor(i / size) + 0.5 - size / 2);
+    buf.set([...dot, Math.round(Math.min(1, Math.max(0, r - d + 0.5)) * 255)], i * 4);
+  }
+  return png(size, size, buf);
+}
+
+module.exports = { VIEWBOX, PATH, svg, polygons, coverage, png, templatePNG, dottedPNG, dotPNG };

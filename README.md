@@ -8,7 +8,7 @@ A menu bar app for Mac that captures anything on screen straight into your Are.n
 
 ## Download
 
-[Apple Silicon](https://github.com/CamlCorp/arenaOS/releases/latest/download/arenaOS-arm64.dmg) · [Intel](https://github.com/CamlCorp/arenaOS/releases/latest/download/arenaOS-x64.dmg) · [all releases](https://github.com/CamlCorp/arenaOS/releases)
+[Latest release](https://github.com/CamlCorp/arenaOS/releases/latest): `arenaOS-<version>.dmg` for Apple Silicon, `arenaOS-<version>-x64.dmg` for Intel · [all releases](https://github.com/CamlCorp/arenaOS/releases)
 
 Easiest is to paste this into Terminal. It downloads the app, puts it in Applications and opens it:
 
