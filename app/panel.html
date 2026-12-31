@@ -177,6 +177,8 @@
   .row.new { background: var(--row); color: var(--fg); font-weight: bold; gap: 10px; }
   .row.new.hl { background: var(--row-hover); outline-color: var(--border); }
   .row.new .plus { flex: none; width: 13px; height: 13px; }
+  /* no channels yet: the same row, waiting for a name */
+  .row.new.off { color: var(--placeholder); cursor: default; }
   .none { color: var(--placeholder); text-align: center; padding: 18px 0; font-size: 14px; }
   /* ghost rows while channels load: placeholder bars in the row's shape, a soft sheen sweeping across */
   .row.ghost { position: relative; overflow: hidden; pointer-events: none; outline: 0; }
@@ -1303,23 +1305,24 @@ function filtered() {
 
 function renderChannels(scroll = false) {
   const { list, canCreate } = filtered();
-  $('tab').textContent = state.query.trim() ? 'Search results' : 'Recent channels';
+  // no channels at all: the box is for naming the first one, and the create row waits below it
+  const first = !state.channels.length && !state.loading && !state.listError;
+  $('q').placeholder = first ? '' : 'Type to search...';
+  $('tab').textContent = first && !list.length ? 'Your first channel' : state.query.trim() ? 'Search results' : 'Recent channels';
   let html = list.map((c, i) => `
     <div class="row ${c.status} ${state.selected.has(c.slug) ? 'sel' : ''} ${i === state.hl ? 'hl' : ''}" data-i="${i}">
       <span class="name">${esc(c.title)}</span><span class="n">${c.length}</span>
       <span class="gap"></span><span class="owner">${esc(c.owner)}</span>${CHECK}
     </div>`).join('');
-  if (canCreate) {
-    const i = list.length;
-    html += `
-      <div class="row new ${i === state.hl ? 'hl' : ''}" data-i="${i}">
+  const createRow = (attrs, name) => `
+      <div class="row new ${attrs}>
         <svg class="plus icon" viewBox="0 0 14 14"><path d="M7 1.5v11M1.5 7h11"/></svg>
-        <span class="name">Create new private channel “${esc(state.query.trim())}”</span>
+        <span class="name">Create new private channel${name}</span>
       </div>`;
-  }
+  if (canCreate) html += createRow(`${list.length === state.hl ? 'hl' : ''}" data-i="${list.length}"`, ` “${esc(state.query.trim())}”`);
   if (!list.length && !canCreate) {
     html = state.loading ? ghosts(8)
-      : `<div class="none">${state.listError ? esc(state.listError) : 'No channels yet — type a name to create one'}</div>`;
+      : state.listError ? `<div class="none">${esc(state.listError)}</div>` : createRow('off" aria-disabled="true"', '');
   }
   $('list').innerHTML = html;
   // only keyboard navigation scrolls; hovering must never move the list under the pointer
@@ -1364,7 +1367,7 @@ async function activate(i) {
 }
 
 $('list').addEventListener('click', (e) => {
-  const row = e.target.closest('.row');
+  const row = e.target.closest('.row:not(.off)');
   if (row) activate(+row.dataset.i);
 });
 function setHover(i) {
@@ -1374,7 +1377,7 @@ function setHover(i) {
   $('list').querySelectorAll('.row').forEach((r) => r.classList.toggle('hl', +r.dataset.i === i));
 }
 $('list').addEventListener('mousemove', (e) => {
-  const row = e.target.closest('.row');
+  const row = e.target.closest('.row:not(.off)');
   setHover(row ? +row.dataset.i : -1);
 });
 $('list').addEventListener('mouseleave', () => setHover(-1));

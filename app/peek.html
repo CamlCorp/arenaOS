@@ -122,6 +122,7 @@
   .row.new { background: var(--row); color: var(--fg); font-weight: bold; gap: 9px; }
   .row.new.hl { background: var(--row-hover); outline-color: var(--border); }   /* grey 1px outline on hover */
   .row.new .plus { flex: none; width: 13px; height: 13px; }
+  .row.new.off { color: var(--placeholder); cursor: default; }   /* no channels yet: waiting for a name */
   .none { color: var(--placeholder); text-align: center; padding: 7px 0; }
   /* ghost rows while channels load: placeholder bars in the row's shape, a soft sheen sweeping across */
   .row.ghost { position: relative; overflow: hidden; pointer-events: none; outline: 0; }
@@ -344,16 +345,20 @@ function visible() {
 
 function render() {
   const list = visible();
-  $('list').innerHTML = list.length ? list.map((c, i) => c.new ? `
-    <div class="row new ${i === state.hl ? 'hl' : ''}" data-new="1" data-i="${i}">
+  // no channels at all: the box is for naming the first one, and the create row waits below it (same as the panel)
+  const first = !state.channels.length && !state.loading && !state.listError;
+  $('q').placeholder = first ? 'Name your first channel' : 'Connect to…';
+  const createRow = (attrs, name) => `
+    <div class="row new ${attrs}>
       <svg class="plus icon" viewBox="0 0 14 14"><path d="M7 1.5v11M1.5 7h11"/></svg>
-      <span class="name">Create new ${state.newStatus === 'public' ? 'open' : state.newStatus} channel “${esc(state.query.trim())}”</span>
-    </div>` : `
+      <span class="name">Create new ${state.newStatus === 'public' ? 'open' : state.newStatus} channel${name}</span>
+    </div>`;
+  $('list').innerHTML = list.length ? list.map((c, i) => c.new ? createRow(`${i === state.hl ? 'hl' : ''}" data-new="1" data-i="${i}"`, ` “${esc(state.query.trim())}”`) : `
     <div class="row ${c.status} ${state.selected.has(c.slug) ? 'sel' : ''} ${i === state.hl ? 'hl' : ''}" data-slug="${esc(c.slug)}" data-i="${i}">
       <span class="name">${esc(c.title)}</span><span class="n">${c.length ?? ''}</span>
       <span class="gap"></span><span class="owner">${esc(c.owner || '')}</span>${CHECK}
     </div>`).join('')
-    : state.listError ? `<div class="none">${esc(state.listError)}</div>` : ghosts(ROWS);
+    : state.listError ? `<div class="none">${esc(state.listError)}</div>` : first ? createRow('off" aria-disabled="true"', '') : ghosts(ROWS);
   updateCTA();
 }
 
@@ -388,11 +393,11 @@ async function create() {
   $('q').focus();
 }
 $('list').addEventListener('click', (e) => {
-  const row = e.target.closest('.row');
+  const row = e.target.closest('.row:not(.off)');
   if (row) row.dataset.new ? create() : toggle(row.dataset.slug);
 });
 $('list').addEventListener('mousemove', (e) => {
-  const row = e.target.closest('.row');
+  const row = e.target.closest('.row:not(.off)');
   const i = row ? +row.dataset.i : -1;
   if (i === state.hl) return;
   state.hl = i;
